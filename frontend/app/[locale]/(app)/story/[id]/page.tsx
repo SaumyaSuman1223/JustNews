@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { PublisherImage } from "@/components/PublisherImage";
 import { StoryCoverage, type CoverageColumn } from "@/components/discover/StoryCoverage";
 import { CoverageChips } from "@/components/CoverageChips";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
@@ -204,7 +204,7 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
       </div>
 
       {voice.image && (
-        <Image
+        <PublisherImage
           className="article-media story-media"
           src={voice.image}
           alt=""

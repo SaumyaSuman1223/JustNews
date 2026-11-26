@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/icons";
-import { getLocale, locales, t, type LocaleCode } from "@/lib/i18n";
+import { languageName, locales, t, type LocaleCode } from "@/lib/i18n";
 
 /**
  * "Read in": which languages Discover's stories come in, separate from the
@@ -46,7 +46,9 @@ export function ReadingLanguages({ locale, selected }: { locale: LocaleCode; sel
     };
   }, [open]);
 
-  const names = selected.map((code) => getLocale(code).label);
+  // In the interface's language, lower case where it is ("Leer en español");
+  // the checkboxes below keep each language's own name.
+  const names = selected.map((code) => languageName(code, locale));
   const summary = t(locale, "readIn.summary", { languages: names.join(", ") });
 
   async function save() {
@@ -90,13 +92,7 @@ export function ReadingLanguages({ locale, selected }: { locale: LocaleCode; sel
         }}
       >
         <span className="read-in__long" aria-hidden="true">
-          {t(locale, "readIn.label")}{" "}
-          {selected.map((code, index) => (
-            <span key={code}>
-              {index > 0 && ", "}
-              <span lang={getLocale(code).htmlLang}>{getLocale(code).label}</span>
-            </span>
-          ))}
+          {t(locale, "readIn.label")} {names.join(", ")}
         </span>
         <span className="read-in__short" aria-hidden="true">
           {selected.map((code) => code.toUpperCase()).join(" · ")}
@@ -119,7 +115,7 @@ export function ReadingLanguages({ locale, selected }: { locale: LocaleCode; sel
             ))}
           </fieldset>
           <p className="read-in__note">
-            {t(locale, "readIn.note", { language: getLocale(locale).label })}
+            {t(locale, "readIn.note", { language: languageName(locale, locale) })}
           </p>
           <div className="read-in__actions">
             <button

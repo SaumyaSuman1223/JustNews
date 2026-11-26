@@ -1059,6 +1059,12 @@ a.card__source:focus-visible {
     align-items: start;
   }
 
+  /* No picture, or one that failed to load: the headline takes the row
+     instead of leaving an empty thumbnail column beside it. */
+  .card--list:not(:has(.card__frame)) {
+    grid-template-columns: 1fr;
+  }
+
   .card--list .card__frame {
     grid-column: 2;
     grid-row: 1;
@@ -2373,6 +2379,9 @@ a.chip:active {
 
 .consent-banner__text {
   flex: 1 1 24rem;
+  /* A readable measure: at full width the sentence ran to about 135
+     characters a line. */
+  max-inline-size: 70ch;
   color: var(--text-mid);
   font-size: 0.9rem;
 }
@@ -6595,7 +6604,6 @@ html[data-topbar-hidden] .topbar {
    (lib/fonts.ts `endonym`). Only on elements whose text is a language's
    name and nothing else. */
 .locale-switcher a,
-.read-in__long [lang],
 .read-in__option [lang],
 .checkbox-grid label:has(input[name="languages"]) {
   font-family: var(--font-endonym);

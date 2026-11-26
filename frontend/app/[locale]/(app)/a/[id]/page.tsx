@@ -1,11 +1,11 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ArticleActions } from "@/components/ArticleActions";
 import { CoverageChips } from "@/components/CoverageChips";
 import { FollowSourceButton } from "@/components/FollowSourceButton";
+import { PublisherImage } from "@/components/PublisherImage";
 import { StoryCoverage, type CoverageColumn } from "@/components/discover/StoryCoverage";
 import { StoryGrid } from "@/components/discover/StoryGrid";
 import {
@@ -200,7 +200,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
         <h1>{article.title}</h1>
 
         {article.image_url && (
-          <Image
+          <PublisherImage
             className="article-media"
             src={article.image_url}
             alt=""
