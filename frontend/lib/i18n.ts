@@ -210,6 +210,7 @@ const en = {
   "story.sources.label": "Sources covering this story",
   "story.perspectives.heading": "What differs between them?",
   "story.related.heading": "Related stories",
+  "story.moreIn": "More in {topic}",
 
   "settings.heading": "Settings",
   "settings.signedInAs": "Signed in as {email}.",
@@ -709,6 +710,7 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "story.sources.label": "Fuentes que cubren esta historia",
     "story.perspectives.heading": "¿En qué se diferencian?",
     "story.related.heading": "Historias relacionadas",
+    "story.moreIn": "Más en {topic}",
 
     "settings.heading": "Ajustes",
     "settings.signedInAs": "Sesión iniciada como {email}.",
@@ -1205,6 +1207,7 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "story.sources.label": "इस कहानी को कवर करने वाले स्रोत",
     "story.perspectives.heading": "इनमें क्या फ़र्क़ है?",
     "story.related.heading": "संबंधित कहानियाँ",
+    "story.moreIn": "{topic} में और",
 
     "settings.heading": "सेटिंग्स",
     "settings.signedInAs": "{email} के रूप में साइन इन हैं।",

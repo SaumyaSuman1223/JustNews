@@ -1857,8 +1857,34 @@ a.chip:active {
 }
 
 /* A story's picture illustrates it; it should not be the first screen. */
-.story-media {
-  max-block-size: min(26rem, 50dvh);
+/* The story page's picture: a side figure beside the header when there is
+   room, so the coverage starts right under the headline. Publishers often
+   send a 240px picture; at 18rem it is shown near the size it was made. */
+.story-header {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.story-header__media {
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  max-block-size: 11rem;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--surface-sub);
+}
+
+@media (min-width: 48rem) {
+  .story-header:has(.story-header__media) {
+    grid-template-columns: minmax(0, 1fr) 18rem;
+    align-items: start;
+    column-gap: var(--space-6);
+  }
+
+  .story-header__media {
+    max-block-size: none;
+  }
 }
 
 .outbound-cta {
@@ -5790,22 +5816,20 @@ html[data-topbar-hidden] .topbar {
   }
 }
 
-/* Wide: beside the feed, following the reader down the page. */
+/* Wide: beside the feed, scrolling with the page. It used to stay pinned
+   with a scrollbar of its own, capped at the screen's height, so whatever
+   did not fit - today's Aquila, most often - could only be reached by
+   finding and scrolling a second, unmarked scroller. */
 @media (min-width: 75rem) {
   .discover-rail {
-    position: sticky;
-    inset-block-start: calc(var(--space-16) + var(--space-2));
-    max-block-size: calc(100dvh - var(--space-16) - var(--space-6));
-    overflow-y: auto;
     padding-block-start: var(--space-6);
-    scrollbar-width: thin;
   }
 }
 
 /* Narrow: the feed never ends, so a rail below it would never be seen. It
-   moves above the feed instead: the interests card and the customize panel
-   across the full width, and the widgets as one row that scrolls sideways,
-   so the feed still starts within the first screen. */
+   moves above the feed instead: the lead module, the interests card and the
+   customize panel across the full width, and the other modules as one row
+   that scrolls sideways, so the feed still starts within the first screen. */
 @media (max-width: 74.9375rem) {
   .discover-page {
     display: flex;
