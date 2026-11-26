@@ -382,6 +382,38 @@ class TestGetStory:
         response = await client.get(f"/v1/stories/{cluster.id}")
         assert response.json()["category"] is None
 
+    async def test_one_report_of_three_does_not_name_the_category(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        """Production case: a keyword tagged one of three election reports
+        Sport, and the story page called the election Sport."""
+        source = await make_source(session)
+        topic = await make_topic(session, topic_id="medtop:60000002", slug="minority-category")
+        now = datetime.now(UTC)
+        cluster = StoryCluster(
+            title="Three reports, one tagged",
+            first_seen_at=now,
+            last_seen_at=now,
+            article_count=3,
+            source_count=1,
+            language_count=1,
+        )
+        session.add(cluster)
+        await session.flush()
+        articles = [await make_article(session, source, title=f"Report {n}") for n in range(3)]
+        for article in articles:
+            article.story_cluster_id = cluster.id
+        session.add(ArticleTopic(article_id=articles[0].id, topic_id=topic.id, is_primary=True))
+        await session.commit()
+
+        response = await client.get(f"/v1/stories/{cluster.id}")
+        assert response.json()["category"] is None
+
+        session.add(ArticleTopic(article_id=articles[1].id, topic_id=topic.id, is_primary=True))
+        await session.commit()
+        response = await client.get(f"/v1/stories/{cluster.id}")
+        assert response.json()["category"]["id"] == topic.id
+
     async def test_perspectives_group_the_clusters_own_articles(
         self, client: AsyncClient, session: AsyncSession
     ) -> None:

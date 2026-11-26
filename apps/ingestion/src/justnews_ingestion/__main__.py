@@ -24,7 +24,7 @@ from justnews_core.settings import get_settings
 from justnews_ingestion import markets, retention
 from justnews_ingestion.aquila import compose_issue, current_slot, repair_edition_times
 from justnews_ingestion.behaviours import export_behaviours
-from justnews_ingestion.classify import reclassify_untagged
+from justnews_ingestion.classify import reclassify_untagged, repair_topics
 from justnews_ingestion.content import repair_snippets
 from justnews_ingestion.dedup import repair_cluster_counts, repair_programme_episodes
 from justnews_ingestion.gnews import get_quota, search
@@ -145,6 +145,12 @@ async def _cmd_repair_snippets(args: argparse.Namespace) -> int:
     settings = get_settings()
     async with session_scope() as session:
         _print(await repair_snippets(session, settings, dry_run=args.dry_run))
+    return 0
+
+
+async def _cmd_repair_topics(args: argparse.Namespace) -> int:
+    async with session_scope() as session:
+        _print(await repair_topics(session, dry_run=args.dry_run))
     return 0
 
 
@@ -276,6 +282,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="report what would change, with samples, and write nothing",
     )
 
+    repair_topics_cmd = sub.add_parser(
+        "repair-topics",
+        help="re-tag stored articles with the current feed hints and keyword rules",
+    )
+    repair_topics_cmd.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="report what would change, with samples, and write nothing",
+    )
+
     repair_images_cmd = sub.add_parser(
         "repair-images",
         help="clear stored image URLs that are videos, watch pages or a source's placeholder",
@@ -337,6 +353,7 @@ _COMMANDS = {
     "compose-aquila": _cmd_compose_aquila,
     "repair-edition-times": _cmd_repair_edition_times,
     "repair-snippets": _cmd_repair_snippets,
+    "repair-topics": _cmd_repair_topics,
     "repair-images": _cmd_repair_images,
     "repair-cluster-counts": _cmd_repair_cluster_counts,
     "repair-programme-episodes": _cmd_repair_programme_episodes,

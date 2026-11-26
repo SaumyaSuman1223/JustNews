@@ -21,7 +21,7 @@ on:
       command:
         description: Which ingestion command to run
         type: choice
-        options: [run, prune, stats, seed, markets]
+        options: [run, prune, stats, seed, markets, repair-topics]
         default: run
 
 concurrency:

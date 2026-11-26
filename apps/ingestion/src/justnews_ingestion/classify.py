@@ -9,8 +9,9 @@ what is left, which is a small minority.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -42,7 +43,8 @@ _KEYWORD_HINTS: dict[str, tuple[str, ...]] = {
         "cup",
         "olympic",
         "gol",
-        "partido",
+        # Not "partido": in Spanish it is a political party at least as often
+        # as a match, and it tagged an election story Sport.
         "liga",
         "torneo",
         "campeonato",
@@ -84,7 +86,16 @@ _KEYWORD_HINTS: dict[str, tuple[str, ...]] = {
         "senate",
         "coalition",
         "voters",
+        "congress",
+        "lawmakers",
+        "midterms",
+        "democrats",
+        "republicans",
         "elecciones",
+        "congreso",
+        "demócratas",
+        "republicanos",
+        "escaños",
         "parlamento",
         "ministro",
         "senado",
@@ -269,7 +280,13 @@ async def _mapped_topics(
     return topics
 
 
-def _keyword_topics(title: str, snippet: str | None) -> list[str]:
+def _keyword_topics(title: str, snippet: str | None) -> tuple[list[str], bool]:
+    """The best two keyword topics, and whether the first clearly leads.
+
+    A tie is not a lead: two topics with one keyword each say the article is
+    about one of them, not which. The order of `_KEYWORD_HINTS` would decide
+    it, and did - Sport is listed first, so a tie made it the primary topic.
+    """
     tokens = set(tokenise(f"{title} {snippet or ''}"))
     scored = [
         (topic_id, sum(1 for keyword in keywords if keyword in tokens))
@@ -280,7 +297,8 @@ def _keyword_topics(title: str, snippet: str | None) -> list[str]:
         key=lambda pair: pair[1],
         reverse=True,
     )
-    return [topic_id for topic_id, _ in hits[:2]]
+    leads = len(hits) < 2 or hits[0][1] > hits[1][1]
+    return [topic_id for topic_id, _ in hits[:2]], leads
 
 
 async def assign_topics(
@@ -307,14 +325,133 @@ async def assign_topics(
             for index, topic_id in enumerate(mapped[:3])
         ]
 
+    return fallback_topics(feed_topic_hint, title, snippet, hint_assigned_by=hint_assigned_by)
+
+
+def fallback_topics(
+    feed_topic_hint: str | None,
+    title: str,
+    snippet: str | None,
+    *,
+    hint_assigned_by: str = "feed_hint",
+) -> list[TopicAssignment]:
+    """The topics for an article no publisher category mapped: the feed's
+    section if it has one, else keywords. Pure, so a repair can run it over
+    thousands of stored articles without a query per article."""
     if feed_topic_hint:
         return [TopicAssignment(feed_topic_hint, 0.8, hint_assigned_by, True)]
 
-    keyword_topics = _keyword_topics(title, snippet)
+    keyword_topics, leads = _keyword_topics(title, snippet)
+    if not leads:
+        # Both kept, so the article is still found under either topic; neither
+        # is primary, so no page names one of them as what the story is about.
+        return [TopicAssignment(topic_id, 0.3, "classifier", False) for topic_id in keyword_topics]
     return [
         TopicAssignment(topic_id, 0.45 if index == 0 else 0.3, "classifier", index == 0)
         for index, topic_id in enumerate(keyword_topics)
     ]
+
+
+#: Rows `repair_topics` may rewrite: the ones the rules above produced. A
+#: publisher mapping, a GNews category and an editor's choice are evidence
+#: these rules cannot improve on, so an article carrying any of them is left.
+_REWRITABLE = ("classifier", "feed_hint")
+_REPAIR_BATCH_SIZE = 500
+
+
+async def repair_topics(session: AsyncSession, *, dry_run: bool = False) -> dict[str, Any]:
+    """Re-tag stored articles with the current feed hints and keyword rules.
+
+    Classification runs once, at ingest, so a fix to the rules - a feed that
+    should not have claimed a topic, a keyword that meant two things - only
+    reaches articles that arrive after it. This brings the stored ones in
+    line: for each article tagged only by a feed hint or the keyword
+    classifier, it recomputes the topics and rewrites them if they differ.
+    Articles with a mapped, GNews or manual topic are not touched, nor are
+    articles with no topic at all (`reclassify` is for those).
+
+    Set-based per batch - one read, one delete, one insert - because this
+    runs against a database an ocean away and 60,000 articles at three round
+    trips each would take hours.
+    """
+    protected = select(ArticleTopic.article_id).where(ArticleTopic.assigned_by.not_in(_REWRITABLE))
+    examined = changed = 0
+    samples: list[dict[str, Any]] = []
+    last_id = 0
+    while True:
+        batch = (
+            await session.execute(
+                select(Article.id, Article.title, Article.snippet, Feed.topic_hint_id)
+                .join(Feed, Article.feed_id == Feed.id, isouter=True)
+                .where(
+                    Article.id > last_id,
+                    Article.id.in_(select(ArticleTopic.article_id)),
+                    Article.id.not_in(protected),
+                )
+                .order_by(Article.id)
+                .limit(_REPAIR_BATCH_SIZE)
+            )
+        ).all()
+        if not batch:
+            break
+        last_id = batch[-1][0]
+        examined += len(batch)
+        ids = [row[0] for row in batch]
+        current: dict[int, set[tuple[str, bool, str]]] = {article_id: set() for article_id in ids}
+        for article_id, topic_id, is_primary, assigned_by in (
+            await session.execute(
+                select(
+                    ArticleTopic.article_id,
+                    ArticleTopic.topic_id,
+                    ArticleTopic.is_primary,
+                    ArticleTopic.assigned_by,
+                ).where(ArticleTopic.article_id.in_(ids))
+            )
+        ).all():
+            current[article_id].add((topic_id, is_primary, assigned_by))
+
+        rewrite: dict[int, list[TopicAssignment]] = {}
+        for article_id, title, snippet, hint in batch:
+            wanted = fallback_topics(hint, title, snippet)
+            if {(a.topic_id, a.is_primary, a.assigned_by) for a in wanted} != current[article_id]:
+                rewrite[article_id] = wanted
+                if len(samples) < 10:
+                    samples.append(
+                        {
+                            "article_id": article_id,
+                            "title": title[:80],
+                            "was": sorted(current[article_id]),
+                            "now": [(a.topic_id, a.is_primary) for a in wanted],
+                        }
+                    )
+        changed += len(rewrite)
+        if rewrite and not dry_run:
+            await session.execute(
+                delete(ArticleTopic).where(ArticleTopic.article_id.in_(list(rewrite)))
+            )
+            rows = [
+                {
+                    "article_id": article_id,
+                    "topic_id": a.topic_id,
+                    "confidence": a.confidence,
+                    "is_primary": a.is_primary,
+                    "assigned_by": a.assigned_by,
+                }
+                for article_id, wanted in rewrite.items()
+                for a in wanted
+            ]
+            if rows:
+                await session.execute(insert(ArticleTopic).values(rows))
+            await session.flush()
+
+    result: dict[str, Any] = {
+        "examined": examined,
+        "changed": changed,
+        "dry_run": dry_run,
+        "samples": samples,
+    }
+    log.info("topics_repaired", examined=examined, changed=changed, dry_run=dry_run)
+    return result
 
 
 async def reclassify_untagged(session: AsyncSession, *, limit: int) -> dict[str, int]:

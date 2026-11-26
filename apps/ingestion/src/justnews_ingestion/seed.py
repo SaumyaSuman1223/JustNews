@@ -45,7 +45,10 @@ T_ECON = "medtop:04000000"
 T_ENV = "medtop:06000000"
 T_HEALTH = "medtop:07000000"
 T_LIFE = "medtop:10000000"
-T_POL = "medtop:11000000"
+# No Politics hint on any feed: a "World" section is not a topic. Those feeds
+# carry fires, wars, storms and elections alike, and hinting them all as
+# Politics put a factory fire first on the Politics page. They carry no hint,
+# so each article is classified on its own.
 T_SCI = "medtop:13000000"
 _EP = "https://feeds.elpais.com/mrss-s/pages/ep/site/elpais.com/section/"
 
@@ -62,7 +65,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
         0.9,
         (
             SeedFeed("https://feeds.bbci.co.uk/news/rss.xml", "en"),
-            SeedFeed("https://feeds.bbci.co.uk/news/world/rss.xml", "en", T_POL),
+            SeedFeed("https://feeds.bbci.co.uk/news/world/rss.xml", "en"),
             SeedFeed("https://feeds.bbci.co.uk/news/business/rss.xml", "en", T_ECON),
             SeedFeed("https://feeds.bbci.co.uk/news/technology/rss.xml", "en", T_SCI),
             SeedFeed("https://feeds.bbci.co.uk/news/science_and_environment/rss.xml", "en", T_ENV),
@@ -97,7 +100,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
         "GB",
         0.85,
         (
-            SeedFeed("https://www.theguardian.com/world/rss", "en", T_POL),
+            SeedFeed("https://www.theguardian.com/world/rss", "en"),
             SeedFeed("https://www.theguardian.com/business/rss", "en", T_ECON),
             SeedFeed("https://www.theguardian.com/technology/rss", "en", T_SCI),
             SeedFeed("https://www.theguardian.com/science/rss", "en", T_SCI),
@@ -138,7 +141,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
         0.8,
         (
             SeedFeed("https://rss.cbc.ca/lineup/topstories.xml", "en"),
-            SeedFeed("https://rss.cbc.ca/lineup/world.xml", "en", T_POL),
+            SeedFeed("https://rss.cbc.ca/lineup/world.xml", "en"),
         ),
     ),
     SeedSource(
@@ -159,7 +162,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
         0.7,
         (
             SeedFeed("https://feeds.skynews.com/feeds/rss/home.xml", "en"),
-            SeedFeed("https://feeds.skynews.com/feeds/rss/world.xml", "en", T_POL),
+            SeedFeed("https://feeds.skynews.com/feeds/rss/world.xml", "en"),
         ),
     ),
     SeedSource(
@@ -200,7 +203,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
             SeedFeed(_EP + "ciencia/portada", "es", T_SCI),
             SeedFeed(_EP + "cultura/portada", "es", T_ARTS),
             SeedFeed(_EP + "sociedad/portada", "es", T_SOCIETY),
-            SeedFeed(_EP + "internacional/portada", "es", T_POL),
+            SeedFeed(_EP + "internacional/portada", "es"),
         ),
     ),
     SeedSource(
@@ -263,7 +266,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
             SeedFeed("https://feeds.feedburner.com/ndtvkhabar-india", "hi"),
             SeedFeed("https://feeds.feedburner.com/ndtvkhabar-business", "hi", T_ECON),
             SeedFeed("https://feeds.feedburner.com/ndtvkhabar-cricket", "hi", T_SPORT),
-            SeedFeed("https://feeds.feedburner.com/ndtvkhabar-world", "hi", T_POL),
+            SeedFeed("https://feeds.feedburner.com/ndtvkhabar-world", "hi"),
         ),
     ),
     SeedSource(
@@ -279,7 +282,7 @@ SEED_SOURCES: tuple[SeedSource, ...] = (
             SeedFeed("https://www.amarujala.com/rss/sports.xml", "hi", T_SPORT),
             SeedFeed("https://www.amarujala.com/rss/technology.xml", "hi", T_SCI),
             SeedFeed("https://www.amarujala.com/rss/entertainment.xml", "hi", T_ARTS),
-            SeedFeed("https://www.amarujala.com/rss/world.xml", "hi", T_POL),
+            SeedFeed("https://www.amarujala.com/rss/world.xml", "hi"),
         ),
     ),
     SeedSource(
