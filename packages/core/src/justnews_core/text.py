@@ -184,6 +184,15 @@ def hamming_distance(a: int, b: int) -> int:
 
 
 _TAG_RE = re.compile(r"<[^>]+>")
+# Where one block of a summary ends and the next begins. Replacing these with
+# a plain space ran paragraphs together: "about their loved ones A fire at a
+# confectionery factory..." (the Guardian's standfirst, then its first line).
+_BLOCK_END_RE = re.compile(r"</(?:p|div|li|h[1-6]|blockquote)\s*>|<br\s*/?>", re.IGNORECASE)
+# A private-use character, not a whitespace one: `normalise_text` collapses
+# whitespace, and the break has to survive it.
+_BLOCK_BREAK = "\ue000"
+_BLOCK_BREAK_RE = re.compile(r"\s*\ue000[\s\ue000]*")
+_SENTENCE_END = ".!?…:;\"'\u201d\u2019»)।"  # incl. closing curly quotes
 
 # Live-blog and navigation furniture, matched as whole pipe-separated segments
 # so a word like "live" inside a real sentence is never touched. Every entry
@@ -308,12 +317,32 @@ def make_snippet(
         return None
     # Tags are stripped on both sides of the entity decoding: a feed that
     # escapes its own markup (`&lt;p&gt;`) only reveals it once decoded.
-    text = _TAG_RE.sub(" ", normalise_text(_TAG_RE.sub(" ", value)))
+    text = _strip_tags(normalise_text(_strip_tags(value)))
+    text = _join_blocks(text)
     text = _WHITESPACE_RE.sub(" ", strip_furniture(text)).strip()
     if not text:
         return None
     limit = min(max_chars, summary_max_chars) if summary_max_chars else max_chars
     return _shorten(text, limit)
+
+
+def _strip_tags(value: str) -> str:
+    """Tags to spaces, except a block's end, which is kept as a break."""
+    return _TAG_RE.sub(" ", _BLOCK_END_RE.sub(_BLOCK_BREAK, value))
+
+
+def _join_blocks(text: str) -> str:
+    """Join a summary's paragraphs into one line that still reads as
+    sentences: a block that ends without its own punctuation gets a full
+    stop, so "loved ones" and "A fire" do not read as one sentence."""
+    parts = [part for part in _BLOCK_BREAK_RE.split(text) if part.strip()]
+    joined = ""
+    for part in parts:
+        part = part.strip()
+        if joined:
+            joined += " " if joined.endswith(tuple(_SENTENCE_END)) else ". "
+        joined += part
+    return joined
 
 
 def slugify(value: str, *, max_length: int = 120) -> str:
