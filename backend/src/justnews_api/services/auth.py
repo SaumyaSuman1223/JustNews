@@ -113,6 +113,7 @@ async def verify_jwt(token: str, *, provider: JWKSProvider, settings: Settings) 
             algorithms=[alg],
             audience=settings.supabase_jwt_audience,
             issuer=settings.supabase_jwt_issuer,
+            leeway=settings.jwt_leeway_seconds,
             options={"require": ["exp", "sub"]},
         )
     except jwt.InvalidTokenError as exc:

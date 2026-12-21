@@ -132,6 +132,9 @@ class Settings(BaseSettings):
     supabase_jwt_audience: str = "authenticated"
     jwks_cache_seconds: float = 600.0
     auth_http_timeout_seconds: float = 5.0
+    # How far this host's clock may disagree with Supabase's. Without it a
+    # token used in the second it was issued is refused as "not yet valid".
+    jwt_leeway_seconds: float = 30.0
 
     # --- rate limiting (Upstash Redis REST API - no persistent connection,
     # which is what makes it viable on a free-tier host that scales to zero

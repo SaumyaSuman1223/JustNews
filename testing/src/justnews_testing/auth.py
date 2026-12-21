@@ -52,6 +52,7 @@ def make_access_token(
     issuer: str | _UnsetType | None = _UNSET,
     email: str | None = "reader@example.test",
     expires_in: int = 3600,
+    issued_in: int = 0,
 ) -> str:
     """A token shaped like Supabase's, signed with this module's test key.
 
@@ -68,7 +69,7 @@ def make_access_token(
     claims: dict[str, object] = {
         "sub": user_id or str(uuid.uuid4()),
         "aud": audience,
-        "iat": now,
+        "iat": now + issued_in,
         "exp": now + expires_in,
     }
     resolved_issuer = get_settings().supabase_jwt_issuer if issuer is _UNSET else issuer
