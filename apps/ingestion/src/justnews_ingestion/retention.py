@@ -3,7 +3,8 @@
 Supabase's free tier gives us 500 MB, and an ingestion job that runs every
 fifteen minutes forever will fill it. The hot window is 90 days; older
 articles are deleted, and clusters left with no articles go with them
-(ADR 0003). An article a reader has saved stays for as long as it is saved.
+(ADR 0003). An article a reader has saved stays for as long as it is saved,
+and one people are commenting on stays with its conversation (ADR 0022).
 
 ``prune`` runs after every scheduled ingestion and stops the growth.
 ``reclaim`` is the occasional second half: a delete leaves the indexes at the
@@ -22,7 +23,15 @@ from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_e
 
 from justnews_core.db import set_job
 from justnews_core.logging import get_logger
-from justnews_core.models import Article, Issue, IssuePage, IssueSlot, StoryCluster, UserSave
+from justnews_core.models import (
+    Article,
+    Comment,
+    Issue,
+    IssuePage,
+    IssueSlot,
+    StoryCluster,
+    UserSave,
+)
 from justnews_core.settings import Settings
 
 log = get_logger(__name__)
@@ -77,6 +86,9 @@ async def prune(
             .where(
                 Article.published_at < cutoff,
                 ~select(UserSave.id).where(UserSave.article_id == Article.id).exists(),
+                ~select(Comment.id)
+                .where(Comment.article_id == Article.id, Comment.status.in_(("visible", "held")))
+                .exists(),
             )
             .order_by(Article.published_at)
             .limit(PRUNE_BATCH)

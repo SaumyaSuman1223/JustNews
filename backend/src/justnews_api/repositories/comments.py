@@ -4,12 +4,19 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from justnews_core.models import Article, Comment, CommentAuthor, CommentReport, UserProfile
+from justnews_core.models import (
+    Article,
+    Comment,
+    CommentAuthor,
+    CommentLike,
+    CommentReport,
+    UserProfile,
+)
 
 
 async def get_author(session: AsyncSession, user_id: UUID) -> CommentAuthor | None:
@@ -86,14 +93,17 @@ async def has_visible_comment(session: AsyncSession, user_id: UUID) -> bool:
     return found is not None
 
 
-async def has_written(session: AsyncSession, user_id: UUID, body: str) -> bool:
-    """Whether this person already has a comment with the same text."""
-    found = await session.scalar(
-        select(Comment.id)
-        .where(Comment.author_id == user_id, func.lower(Comment.body) == func.lower(body))
-        .limit(1)
+async def has_written(
+    session: AsyncSession, user_id: UUID, body: str, *, besides: int | None = None
+) -> bool:
+    """Whether this person already has a comment with the same text, not
+    counting ``besides``, the one being edited."""
+    query = select(Comment.id).where(
+        Comment.author_id == user_id, func.lower(Comment.body) == func.lower(body)
     )
-    return found is not None
+    if besides is not None:
+        query = query.where(Comment.id != besides)
+    return await session.scalar(query.limit(1)) is not None
 
 
 async def get_comment(session: AsyncSession, comment_id: int) -> Comment | None:
@@ -213,3 +223,215 @@ async def list_blocked(session: AsyncSession, *, limit: int) -> list[CommentAuth
         .execution_options(populate_existing=True)
     )
     return list(result.scalars().all())
+
+
+async def add_comment(
+    session: AsyncSession,
+    *,
+    article_id: int,
+    author_id: UUID,
+    thread_id: int | None,
+    reply_to_id: int | None,
+    body: str,
+    language: str,
+    held_for: str | None,
+) -> Comment:
+    comment = Comment(
+        article_id=article_id,
+        author_id=author_id,
+        thread_id=thread_id,
+        reply_to_id=reply_to_id,
+        body=body,
+        language=language,
+        status="held" if held_for else "visible",
+        held_for=held_for,
+    )
+    session.add(comment)
+    await session.flush()
+    await session.refresh(comment)
+    return comment
+
+
+async def add_like(session: AsyncSession, comment_id: int, user_id: UUID) -> None:
+    await session.execute(
+        pg_insert(CommentLike)
+        .values(comment_id=comment_id, user_id=user_id)
+        .on_conflict_do_nothing()
+    )
+
+
+async def remove_like(session: AsyncSession, comment_id: int, user_id: UUID) -> None:
+    await session.execute(
+        delete(CommentLike).where(
+            CommentLike.comment_id == comment_id, CommentLike.user_id == user_id
+        )
+    )
+
+
+async def liked_ids(session: AsyncSession, article_id: int, user_id: UUID) -> list[int]:
+    result = await session.scalars(
+        select(CommentLike.comment_id)
+        .join(Comment, Comment.id == CommentLike.comment_id)
+        .where(CommentLike.user_id == user_id, Comment.article_id == article_id)
+        .order_by(CommentLike.comment_id)
+    )
+    return list(result.all())
+
+
+@dataclass(frozen=True, slots=True)
+class CommentRow:
+    id: int
+    article_id: int
+    thread_id: int | None
+    author_name: str | None
+    #: Who it answers, when that is not simply the comment starting the thread.
+    reply_to_name: str | None
+    body: str
+    language: str
+    status: str
+    created_at: datetime
+    edited_at: datetime | None
+    like_count: int
+    reply_count: int
+
+    @property
+    def score(self) -> int:
+        return self.like_count + self.reply_count
+
+
+_reply = aliased(Comment, name="reply")
+_answered = aliased(Comment, name="answered")
+_answered_author = aliased(CommentAuthor, name="answered_author")
+
+_LIKES: ColumnElement[int] = (
+    select(func.count())
+    .select_from(CommentLike)
+    .where(CommentLike.comment_id == Comment.id)
+    .correlate(Comment)
+    .scalar_subquery()
+)
+_REPLIES: ColumnElement[int] = (
+    select(func.count())
+    .select_from(_reply)
+    .where(_reply.thread_id == Comment.id, _reply.status == "visible")
+    .correlate(Comment)
+    .scalar_subquery()
+)
+# Stated here and not left to row-level security: these reads are cached for
+# everyone, and the session that fills the cache may be an admin's.
+_SHOWN = or_(Comment.status == "visible", and_(Comment.status == "deleted", _REPLIES > 0))
+
+
+async def _rows(
+    session: AsyncSession,
+    *conditions: ColumnElement[bool],
+    order_by: tuple[ColumnElement[int], ...],
+    limit: int,
+) -> list[CommentRow]:
+    query = (
+        select(Comment, CommentAuthor.display_name, _answered_author.display_name, _LIKES, _REPLIES)
+        .outerjoin(CommentAuthor, CommentAuthor.user_id == Comment.author_id)
+        .outerjoin(
+            _answered,
+            and_(_answered.id == Comment.reply_to_id, _answered.id != Comment.thread_id),
+        )
+        .outerjoin(_answered_author, _answered_author.user_id == _answered.author_id)
+        .where(*conditions)
+        .order_by(*order_by)
+        .limit(limit)
+        .execution_options(populate_existing=True)
+    )
+    return [
+        CommentRow(
+            id=comment.id,
+            article_id=comment.article_id,
+            thread_id=comment.thread_id,
+            author_name=author_name,
+            reply_to_name=reply_to_name,
+            body=comment.body,
+            language=comment.language,
+            status=comment.status,
+            created_at=comment.created_at,
+            edited_at=comment.edited_at,
+            like_count=likes,
+            reply_count=replies,
+        )
+        for comment, author_name, reply_to_name, likes, replies in await session.execute(query)
+    ]
+
+
+async def list_threads(
+    session: AsyncSession,
+    article_id: int,
+    *,
+    languages: list[str],
+    by_score: bool,
+    after: tuple[int, int] | None,
+    limit: int,
+) -> list[CommentRow]:
+    conditions = [
+        Comment.article_id == article_id,
+        Comment.thread_id.is_(None),
+        Comment.language.in_(languages),
+        _SHOWN,
+    ]
+    score = _LIKES + _REPLIES
+    if after is not None:
+        conditions.append(tuple_(score, Comment.id) < after if by_score else Comment.id < after[1])
+    order = (score.desc(), Comment.id.desc()) if by_score else (Comment.id.desc(),)
+    return await _rows(session, *conditions, order_by=order, limit=limit)
+
+
+async def list_replies(
+    session: AsyncSession,
+    thread_id: int,
+    *,
+    languages: list[str],
+    after_id: int | None,
+    limit: int,
+) -> list[CommentRow]:
+    """Oldest first, so a thread reads as a conversation."""
+    conditions = [
+        Comment.thread_id == thread_id,
+        Comment.status == "visible",
+        Comment.language.in_(languages),
+    ]
+    if after_id is not None:
+        conditions.append(Comment.id > after_id)
+    return await _rows(session, *conditions, order_by=(Comment.id.asc(),), limit=limit)
+
+
+async def list_own(
+    session: AsyncSession, article_id: int, author_id: UUID, *, limit: int
+) -> list[CommentRow]:
+    return await _rows(
+        session,
+        Comment.article_id == article_id,
+        Comment.author_id == author_id,
+        Comment.status != "deleted",
+        order_by=(Comment.id.desc(),),
+        limit=limit,
+    )
+
+
+async def get_own(session: AsyncSession, comment_id: int) -> CommentRow | None:
+    rows = await _rows(session, Comment.id == comment_id, order_by=(Comment.id.asc(),), limit=1)
+    return rows[0] if rows else None
+
+
+async def count_other_languages(
+    session: AsyncSession, *, languages: list[str], article_id: int, thread_id: int | None
+) -> list[tuple[str, int]]:
+    """How many comments, or replies in a thread, were left out by language."""
+    count = func.count()
+    if thread_id is None:
+        where = [Comment.article_id == article_id, Comment.thread_id.is_(None), _SHOWN]
+    else:
+        where = [Comment.thread_id == thread_id, Comment.status == "visible"]
+    result = await session.execute(
+        select(Comment.language, count)
+        .where(*where, Comment.language.notin_(languages))
+        .group_by(Comment.language)
+        .order_by(count.desc(), Comment.language)
+    )
+    return [(language, number) for language, number in result]

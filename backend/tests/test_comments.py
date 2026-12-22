@@ -526,6 +526,26 @@ class TestAccessRules:
             await restricted.commit()
         assert await _status(session, comment_id) == ("held", "reports")
 
+        # Posting, liking, editing and deleting pass the rules too.
+        session.add(FeatureFlag(key="comments_posting", enabled=True, description="x"))
+        article_id = (await session.scalars(select(Comment.article_id).limit(1))).one()
+        await session.commit()
+        await set_current_user(restricted, str(other))
+        posted = await service.post(
+            restricted,
+            user_id=other,
+            article_id=article_id,
+            body="Mine",
+            language="en",
+            reply_to_id=None,
+        )
+        assert posted.status == "held"
+        edited = await service.edit(restricted, user_id=other, comment_id=posted.id, body="Ours")
+        assert edited.body == "Ours"
+        await service.delete(restricted, user_id=other, comment_id=posted.id)
+        await restricted.commit()
+        assert await _status(session, posted.id) == ("deleted", None)
+
         await set_current_user(restricted, str(admin))
         page = await comment_moderation.list_queue(
             restricted, admin_user_id=admin, cursor=None, limit=10

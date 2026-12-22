@@ -1,7 +1,7 @@
 # Comments and replies: plan
 
 **Status:** approved 2026-12-22, with the recommended choice on all three
-decisions. Steps 1 and 2 are built.
+decisions. Steps 1 to 3 are built.
 
 The goal is a comment section under each headline, with replies, as on
 YouTube. The roadmap says "no comments", because of moderation across countries
@@ -57,8 +57,9 @@ writers and admins see the rest. Supabase's own public API cannot reach them.
 
 | Endpoint | Who | Cache |
 |---|---|---|
-| `GET /v1/articles/{id}/comments` | Anyone | 15 s shared; the reader's own likes are fetched separately |
-| `GET /v1/comments/{id}/replies` | Anyone | 15 s shared |
+| `GET /v1/articles/{id}/comments` | Anyone | 15 s shared, then up to 15 s stale |
+| `GET /v1/articles/{id}/comments/mine` | Signed in: own comments and likes | None |
+| `GET /v1/comments/{id}/replies` | Anyone | 15 s shared, then up to 15 s stale |
 | `POST /v1/articles/{id}/comments` | Signed in | None |
 | `PATCH` and `DELETE /v1/comments/{id}` | Its writer | None |
 | `PUT` and `DELETE /v1/comments/{id}/like` | Signed in | None |
@@ -108,7 +109,8 @@ Each step is one pull request that can go live alone, behind the switch.
 3. Posting, replying, editing, deleting, likes.
 4. The comment section on story and article pages: phone, desktop, dark, three
    languages, keyboard and screen reader.
-5. Counts on cards, export and deletion, the rules page.
+5. Counts on cards, export and deletion, the rules page. Until this is done,
+   deleting an account leaves the text of its comments, so the switch stays off.
 6. Switch on for you alone, then for everyone.
 
 ## What it costs
