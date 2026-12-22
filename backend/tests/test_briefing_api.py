@@ -106,8 +106,8 @@ class TestBriefing:
     async def test_a_comparison_breaks_ties_but_does_not_beat_a_bigger_story(
         self, client: AsyncClient, session: AsyncSession
     ) -> None:
-        await _story(session, [("a", "en", "Told once"), ("b", "de", "X")])
-        await _story(session, [("a", "en", "This way"), ("b", "en", "Or that")])
+        await _story(session, [("a", "en", "Told once"), ("b", "de", "X"), ("c", "de", "Y")])
+        await _story(session, [("a", "en", "This way"), ("b", "en", "Or that"), ("c", "de", "Z")])
         await _story(
             session, [("a", "en", "Big"), ("b", "de", "X"), ("c", "fr", "Y"), ("d", "es", "Z")]
         )
@@ -123,6 +123,14 @@ class TestBriefing:
         await _story(session, [("a", "en", "Old"), ("b", "en", "Older")], hours_ago=60)
         await _story(session, [("a", "de", "Nur"), ("b", "fr", "Seulement")])
         assert await _briefing(client, "en") == []
+
+    async def test_leaves_out_a_small_story_with_nothing_to_compare(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _story(session, [("a", "en", "Shoe deal ends"), ("b", "da", "Aftale slut")])
+        await _story(session, [("a", "en", "Wire copy"), ("b", "en", "Wire Copy")])
+        assert await _briefing(client, "en") == []
+        assert len(await _briefing(client, "en,da")) == 1
 
     async def test_is_finite(self, client: AsyncClient, session: AsyncSession) -> None:
         for n in range(7):

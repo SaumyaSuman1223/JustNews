@@ -16,7 +16,14 @@ from justnews_core.models import Article, ArticleTopic, Author, Feed, StoryClust
 from justnews_core.settings import Settings
 from justnews_ingestion import pipeline
 from justnews_ingestion.dedup import RecentIndex
-from justnews_ingestion.pipeline import FeedBatch, _deal, _to_enrich, run_ingestion, store_entries
+from justnews_ingestion.pipeline import (
+    FeedBatch,
+    _deal,
+    _reported_elsewhere,
+    _to_enrich,
+    run_ingestion,
+    store_entries,
+)
 from justnews_ingestion.rss import FeedResult, ParsedEntry
 
 EMBEDDER = HashingEmbedder()
@@ -71,6 +78,32 @@ class TestDeal:
         batches = [_batch(1, 2)]
         assert _deal(batches, 0) == 2
         assert batches[0].entries == []
+
+    def test_shared_stories_come_first_widest_first(self) -> None:
+        batches = [_batch(1, 10), _batch(2, 10)]
+        shared = {
+            "https://pub.example/1-7": 1,
+            "https://pub.example/2-8": 3,
+            "https://pub.example/2-9": 1,
+        }
+        assert _deal(batches, 4, shared) == 16
+        kept = [e.url_canonical.rsplit("/", 1)[1] for b in batches for e in b.entries]
+        # Half for shared stories, so every feed still gets its turn.
+        assert kept == ["1-0", "1-7", "2-0", "2-8"]
+
+    def test_reported_elsewhere_counts_other_outlets_only(self) -> None:
+        quake = "Earthquake strikes the northern coast of Chile"
+        ours = _entry("quake", quake)
+        batches = [
+            FeedBatch(FeedResult(1, "ok"), 1, None, [ours, _entry("again", quake)]),
+            # Stored this morning: it still makes ours a shared story.
+            FeedBatch(FeedResult(2, "ok"), 2, None, [], held=[_entry("held", quake)]),
+            FeedBatch(FeedResult(3, "ok"), 3, None, [_entry("old", quake, minutes_ago=60 * 48)]),
+            FeedBatch(FeedResult(4, "ok"), 4, None, [_entry("vote", "Parliament passes budget")]),
+        ]
+        since = datetime.now(UTC) - timedelta(hours=36)
+        shared = _reported_elsewhere(batches, EMBEDDER, since=since, min_cosine=0.8)
+        assert shared == {ours.url_canonical: 1, "https://pub.example/again": 1}
 
     def test_enrichment_goes_round_the_feeds(self) -> None:
         batches = [_batch(1, 2), _batch(2, 2)]
@@ -254,6 +287,47 @@ class TestRun:
         # The day's budget is spent.
         again = await run_ingestion(settings, EMBEDDER)
         assert again.articles_new == 0
+
+    async def test_a_story_two_outlets_carry_is_stored_before_newer_ones(
+        self,
+        database: str,
+        session: AsyncSession,
+        app_engine: None,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        quake = "Earthquake strikes the northern coast of Chile"
+        await make_topic(session, topic_id=DISASTER, slug="disaster")
+        first = await make_source(session, slug="first")
+        second = await make_source(session, slug="second")
+        feeds = [
+            Feed(source_id=source.id, url=f"https://pub.example/{source.slug}", language="en")
+            for source in (first, second)
+        ]
+        session.add_all(feeds)
+        await session.commit()
+        self._serve(
+            monkeypatch,
+            {
+                feed.id: [
+                    *(_entry(f"{feed.id}-{n}", f"{w} {w[::-1]} {feed.id}") for n, w in fillers),
+                    _entry(f"{feed.id}-quake", quake, minutes_ago=300),
+                ]
+                for feed, fillers in zip(
+                    feeds,
+                    (
+                        list(enumerate(["alpha", "bravo", "carbon", "delta"])),
+                        list(enumerate(["ember", "falcon", "garnet", "harbour"])),
+                    ),
+                    strict=True,
+                )
+            },
+        )
+        settings = Settings(database_url=database, ingest_max_new_per_day=4)  # type: ignore[arg-type]
+        stats = await run_ingestion(settings, EMBEDDER)
+        assert stats.articles_new == 4
+        assert (await session.scalars(select(Article.title))).all().count(quake) == 2
+        [cluster] = (await session.scalars(select(StoryCluster))).all()
+        assert cluster.source_count == 2
 
     async def test_one_bad_entry_does_not_cost_the_others(
         self,

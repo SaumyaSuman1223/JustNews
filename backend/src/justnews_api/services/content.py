@@ -235,6 +235,8 @@ BRIEFING_WINDOW = timedelta(hours=36)
 #: Stories scored for the briefing, taken widest first.
 BRIEFING_POOL = 60
 BRIEFING_HEADLINES = 4
+#: Outlets that make a story worth briefing with no second headline to read.
+BRIEFING_WIDE = 3
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,33 +295,36 @@ async def get_briefing(
     clusters = await repo.list_widely_reported(
         session, languages=languages, since=now - BRIEFING_WINDOW, limit=BRIEFING_POOL
     )
-    headlines = await repo.outlet_headlines(session, [c.id for c in clusters], languages)
-    clusters.sort(
-        key=lambda c: (
-            -briefing_score(c, now=now, comparable=len(headlines.get(c.id, ())) > 1),
-            c.id,
-        )
-    )
-    ids = [cluster.id for cluster in clusters[:limit]]
-    headlines = {i: headlines[i] for i in ids if i in headlines}
-    coverage = await repo.language_coverage(session, ids)
+    reports = await repo.outlet_headlines(session, [c.id for c in clusters], languages)
     order = {language: index for index, language in enumerate(languages)}
     leads = {
         story_id: min(
             options, key=lambda h: (order[h.language], not h.illustrated, -h.trust, h.article_id)
         )
-        for story_id, options in headlines.items()
+        for story_id, options in reports.items()
     }
-    rows = await repo.get_articles_by_id(session, [lead.article_id for lead in leads.values()])
+    beside = {
+        story_id: choose_headlines(
+            reports[story_id], lead=leads[story_id], limit=BRIEFING_HEADLINES
+        )
+        for story_id in leads
+    }
+    # The briefing promises how each newsroom put it. Two outlets, one of them
+    # unreadable or running the same words, is not that.
+    clusters = [c for c in clusters if beside.get(c.id) or c.source_count >= BRIEFING_WIDE]
+    clusters.sort(
+        key=lambda c: (-briefing_score(c, now=now, comparable=bool(beside.get(c.id))), c.id)
+    )
+    ids = [cluster.id for cluster in clusters[:limit] if cluster.id in leads]
+    coverage = await repo.language_coverage(session, ids)
+    rows = await repo.get_articles_by_id(session, [leads[i].article_id for i in ids])
     articles = {
         row.story_cluster_id: row for row in await repo.attach_outlets(session, list(rows.values()))
     }
     return [
         BriefingStory(
             article=articles[story_id],
-            headlines=choose_headlines(
-                headlines[story_id], lead=leads[story_id], limit=BRIEFING_HEADLINES
-            ),
+            headlines=beside[story_id],
             coverage=coverage.get(story_id, []),
         )
         for story_id in ids
