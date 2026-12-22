@@ -9026,6 +9026,155 @@
         ]
       }
     },
+    "/v1/stories/{story_id}/comments": {
+      "get": {
+        "description": "The comments on every article in the story.",
+        "operationId": "list_story_comments_v1_stories__story_id__comments_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "story_id",
+            "required": true,
+            "schema": {
+              "title": "Story Id",
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "languages",
+            "required": true,
+            "schema": {
+              "examples": [
+                "en,es"
+              ],
+              "title": "Languages",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "default": "top",
+              "enum": [
+                "top",
+                "newest"
+              ],
+              "title": "Sort",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 20,
+              "maximum": 50,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Story Comments",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
+    "/v1/stories/{story_id}/comments/mine": {
+      "get": {
+        "operationId": "list_own_story_comments_v1_stories__story_id__comments_mine_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "story_id",
+            "required": true,
+            "schema": {
+              "title": "Story Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnActivityOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Own Story Comments",
+        "tags": [
+          "comments"
+        ]
+      }
+    },
     "/v1/topics": {
       "get": {
         "description": "The top of the taxonomy, labelled in ``language``.\n\nEvery Discover page asks for this (its topic menu), so it is cached: 600s\nfresh + 3600s stale (ADR 0014). The list changes only when the taxonomy\nis seeded or an admin edits a label.",

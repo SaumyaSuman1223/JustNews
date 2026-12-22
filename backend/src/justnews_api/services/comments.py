@@ -136,10 +136,14 @@ async def require_may_post(session: AsyncSession, user_id: UUID) -> CommentAutho
         session, user_id, short=POST_INTERVAL, new_account=NEW_ACCOUNT_AGE
     )
     if history.since_short:
-        raise QuotaExceededError("Wait a few seconds before commenting again.")
+        raise QuotaExceededError(
+            "Wait a few seconds before commenting again.", details={"limit": "interval"}
+        )
     allowed = POSTS_PER_DAY_NEW_ACCOUNT if history.account_is_new else POSTS_PER_DAY
     if history.since_day >= allowed:
-        raise QuotaExceededError("That is all the comments you can post today.")
+        raise QuotaExceededError(
+            "That is all the comments you can post today.", details={"limit": "day"}
+        )
     return author
 
 

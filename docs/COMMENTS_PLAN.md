@@ -1,7 +1,7 @@
 # Comments and replies: plan
 
 **Status:** approved 2026-12-22, with the recommended choice on all three
-decisions. Steps 1 to 3 are built.
+decisions. Steps 1 to 4 are built.
 
 The goal is a comment section under each headline, with replies, as on
 YouTube. The roadmap says "no comments", because of moderation across countries
@@ -59,6 +59,8 @@ writers and admins see the rest. Supabase's own public API cannot reach them.
 |---|---|---|
 | `GET /v1/articles/{id}/comments` | Anyone | 15 s shared, then up to 15 s stale |
 | `GET /v1/articles/{id}/comments/mine` | Signed in: own comments and likes | None |
+| `GET /v1/stories/{id}/comments` | Anyone: every report of the story together | 15 s shared, then up to 15 s stale |
+| `GET /v1/stories/{id}/comments/mine` | Signed in: own comments and likes | None |
 | `GET /v1/comments/{id}/replies` | Anyone | 15 s shared, then up to 15 s stale |
 | `POST /v1/articles/{id}/comments` | Signed in | None |
 | `PATCH` and `DELETE /v1/comments/{id}` | Its writer | None |

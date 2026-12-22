@@ -268,11 +268,11 @@ async def remove_like(session: AsyncSession, comment_id: int, user_id: UUID) -> 
     )
 
 
-async def liked_ids(session: AsyncSession, article_id: int, user_id: UUID) -> list[int]:
+async def liked_ids(session: AsyncSession, article_ids: list[int], user_id: UUID) -> list[int]:
     result = await session.scalars(
         select(CommentLike.comment_id)
         .join(Comment, Comment.id == CommentLike.comment_id)
-        .where(CommentLike.user_id == user_id, Comment.article_id == article_id)
+        .where(CommentLike.user_id == user_id, Comment.article_id.in_(article_ids))
         .order_by(CommentLike.comment_id)
     )
     return list(result.all())
@@ -360,9 +360,16 @@ async def _rows(
     ]
 
 
+async def story_article_ids(session: AsyncSession, story_id: int) -> list[int]:
+    result = await session.scalars(
+        select(Article.id).where(Article.story_cluster_id == story_id, Article.removed_at.is_(None))
+    )
+    return list(result.all())
+
+
 async def list_threads(
     session: AsyncSession,
-    article_id: int,
+    article_ids: list[int],
     *,
     languages: list[str],
     by_score: bool,
@@ -370,7 +377,7 @@ async def list_threads(
     limit: int,
 ) -> list[CommentRow]:
     conditions = [
-        Comment.article_id == article_id,
+        Comment.article_id.in_(article_ids),
         Comment.thread_id.is_(None),
         Comment.language.in_(languages),
         _SHOWN,
@@ -402,11 +409,11 @@ async def list_replies(
 
 
 async def list_own(
-    session: AsyncSession, article_id: int, author_id: UUID, *, limit: int
+    session: AsyncSession, article_ids: list[int], author_id: UUID, *, limit: int
 ) -> list[CommentRow]:
     return await _rows(
         session,
-        Comment.article_id == article_id,
+        Comment.article_id.in_(article_ids),
         Comment.author_id == author_id,
         Comment.status != "deleted",
         order_by=(Comment.id.desc(),),
@@ -420,12 +427,12 @@ async def get_own(session: AsyncSession, comment_id: int) -> CommentRow | None:
 
 
 async def count_other_languages(
-    session: AsyncSession, *, languages: list[str], article_id: int, thread_id: int | None
+    session: AsyncSession, *, languages: list[str], article_ids: list[int], thread_id: int | None
 ) -> list[tuple[str, int]]:
     """How many comments, or replies in a thread, were left out by language."""
     count = func.count()
     if thread_id is None:
-        where = [Comment.article_id == article_id, Comment.thread_id.is_(None), _SHOWN]
+        where = [Comment.article_id.in_(article_ids), Comment.thread_id.is_(None), _SHOWN]
     else:
         where = [Comment.thread_id == thread_id, Comment.status == "visible"]
     result = await session.execute(
