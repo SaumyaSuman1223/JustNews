@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 
 import { PublisherImage } from "@/components/PublisherImage";
 import { StoryCoverage, type CoverageColumn } from "@/components/discover/StoryCoverage";
+import { CommentSection } from "@/components/comments/CommentSection";
 import { CoverageChips } from "@/components/CoverageChips";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
 import { Perspectives } from "@/components/Perspectives";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/api";
 import { getBrowsingSessionId } from "@/lib/browsingSession";
 import { curatedTopicLabel } from "@/lib/curatedTopics";
+import { discoverReader } from "@/lib/discover";
 import { viewHref } from "@/lib/discoverView";
 import {
   formatRelativeTime,
@@ -44,6 +46,7 @@ function voiceOf(detail: StoryDetail, locale: string) {
   const first = detail.articles[0];
   const voice = inLocale ?? first;
   return {
+    articleId: voice?.id ?? null,
     title: voice?.title ?? detail.story.title,
     language: voice?.language ?? first?.language,
     snippet: voice?.snippet ?? null,
@@ -103,8 +106,9 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
   const detail = await loadStory(id, active.code);
   if (!detail) notFound();
 
-  const [session, related] = await Promise.all([
+  const [session, reader, related] = await Promise.all([
     getSession(),
+    discoverReader(active.code),
     detail.category
       ? getTopicStories(detail.category.id, 6).then((page) =>
           page.data.filter((story) => story.id !== detail.story.id).slice(0, 5),
@@ -232,6 +236,16 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
           </h2>
           <Perspectives groups={detail.perspectives} locale={active.code} />
         </section>
+      )}
+
+      {voice.articleId !== null && (
+        <CommentSection
+          locale={active.code}
+          target={{ kind: "story", id: detail.story.id }}
+          postTo={voice.articleId}
+          languages={reader.languages}
+          path={`/${active.code}/story/${detail.story.id}`}
+        />
       )}
 
       {related.length > 0 && (
