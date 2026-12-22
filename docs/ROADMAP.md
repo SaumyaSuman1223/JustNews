@@ -9,7 +9,7 @@ A personalised news reader with the polish of a major publisher's site, for a
 (Yu et al., CIKM '23), deployed entirely on free tiers.
 
 **Revision 2 changes**, from your answers: personalisation ships **before**
-public launch; the audience is **global**; **no comments**; topics use the
+public launch; the audience is **global**; topics use the
 **IPTC Media Topics** taxonomy.
 
 ---
@@ -465,8 +465,9 @@ rollback for real.
 
 Web push and breaking-news alerts (locale-aware, sent at a sensible local hour),
 email digest, follow topics, sources and authors, trending and most-read rails,
-live blogs, newsletter signup. **No comments** — per your answer; the moderation
-liability across jurisdictions and languages is not worth it at this size.
+live blogs, newsletter signup. **Comments and replies**: first ruled out here
+for the cost of moderating them, then taken on with moderation built first
+(ADR 0022, `docs/COMMENTS_PLAN.md`).
 
 #### Stage 10 · Mobile app
 *Estimate: 3 weeks*

@@ -1016,6 +1016,24 @@ export interface paths {
         patch: operations["update_me_v1_me_patch"];
         trace?: never;
     };
+    "/v1/me/comment-author": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Comment Author */
+        get: operations["get_comment_author_v1_me_comment_author_get"];
+        /** Set Comment Name */
+        put: operations["set_comment_name_v1_me_comment_author_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/me/export": {
         parameters: {
             query?: never;
@@ -1647,6 +1665,18 @@ export interface components {
             active_users: number;
             /** Week Offset */
             week_offset: number;
+        };
+        /** CommentAuthorOut */
+        CommentAuthorOut: {
+            /** Blocked */
+            blocked: boolean;
+            /** Display Name */
+            display_name: string | null;
+        };
+        /** CommentNameIn */
+        CommentNameIn: {
+            /** Display Name */
+            display_name: string;
         };
         /** CompanyOut */
         CompanyOut: {
@@ -4564,6 +4594,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MeOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_comment_author_v1_me_comment_author_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentAuthorOut"];
+                };
+            };
+        };
+    };
+    set_comment_name_v1_me_comment_author_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentNameIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentAuthorOut"];
                 };
             };
             /** @description Validation Error */

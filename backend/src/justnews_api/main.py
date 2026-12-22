@@ -14,6 +14,7 @@ from justnews_api.core.middleware import RequestContextMiddleware
 from justnews_api.core.ratelimit import RateLimitMiddleware
 from justnews_api.routers import (
     admin,
+    comments,
     content,
     discover,
     exploration_deck,
@@ -110,6 +111,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(me.router)
     app.include_router(saves.router)
     app.include_router(follows.router)
+    app.include_router(comments.router)
     app.include_router(interactions.router)
     app.include_router(topics.router)
     app.include_router(search.router)
