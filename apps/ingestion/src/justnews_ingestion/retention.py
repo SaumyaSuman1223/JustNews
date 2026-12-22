@@ -3,7 +3,7 @@
 Supabase's free tier gives us 500 MB, and an ingestion job that runs every
 fifteen minutes forever will fill it. The hot window is 90 days; older
 articles are deleted, and clusters left with no articles go with them
-(ADR 0003).
+(ADR 0003). An article a reader has saved stays for as long as it is saved.
 
 ``prune`` runs after every scheduled ingestion and stops the growth.
 ``reclaim`` is the occasional second half: a delete leaves the indexes at the
@@ -20,8 +20,9 @@ from sqlalchemy import delete, func, select, text
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession, create_async_engine
 
+from justnews_core.db import set_job
 from justnews_core.logging import get_logger
-from justnews_core.models import Article, Issue, IssuePage, IssueSlot, StoryCluster
+from justnews_core.models import Article, Issue, IssuePage, IssueSlot, StoryCluster, UserSave
 from justnews_core.settings import Settings
 
 log = get_logger(__name__)
@@ -30,6 +31,9 @@ log = get_logger(__name__)
 #: (``db_command_timeout_seconds``), and each article takes its topics,
 #: impressions and page slots with it.
 PRUNE_BATCH = 500
+
+#: What the policy of migration 0022 calls this job.
+JOB = "prune"
 
 #: One index build. Long enough for the vector index on the free tier's
 #: smallest machine, and still inside the workflow's own limit.
@@ -52,11 +56,28 @@ async def prune(
     now = now or datetime.now(UTC)
     cutoff = now - timedelta(days=settings.article_retention_days)
 
+    # Saves are hidden from a caller the policies do not know, and a hidden
+    # save looks exactly like none. Better to delete nothing than to find out
+    # that way that the migration has not run.
+    saves_visible = await session.scalar(
+        text(
+            "SELECT NOT row_security_active('user_saves') OR EXISTS ("
+            "SELECT 1 FROM pg_policies WHERE tablename = 'user_saves' "
+            "AND policyname = 'user_saves_prune_job')"
+        )
+    )
+    if not saves_visible:
+        raise RuntimeError("prune cannot see which articles are saved: apply migration 0022")
+
     articles_deleted = 0
     while True:
+        await set_job(session, JOB)  # for this transaction only
         expired = (
             select(Article.id)
-            .where(Article.published_at < cutoff)
+            .where(
+                Article.published_at < cutoff,
+                ~select(UserSave.id).where(UserSave.article_id == Article.id).exists(),
+            )
             .order_by(Article.published_at)
             .limit(PRUNE_BATCH)
         )

@@ -99,10 +99,11 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
 
       <h2>How long we keep it</h2>
       <p>
-        Article metadata is kept for 90 days from ingestion, then removed. Your saves and follows
-        persist until you remove them or delete your account. Interaction logs (impressions, clicks)
-        persist for measurement and, in later stages, for improving what the feed shows you -
-        deleting your account anonymises these rather than deleting them outright, described below.
+        Article metadata is kept for 90 days after publication, then removed, unless a reader has
+        saved the article. Your saves and follows persist until you remove them or delete your
+        account. Interaction logs (impressions, clicks) persist for measurement and, in later
+        stages, for improving what the feed shows you - deleting your account anonymises these
+        rather than deleting them outright, described below.
       </p>
 
       <h2>Who can see it</h2>
