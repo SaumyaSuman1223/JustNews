@@ -106,7 +106,7 @@ the counts.
 The `ingest` workflow applies the retention window after every scheduled run,
 and its last step prints the fraction. After an unusually large prune, run the
 workflow with `reclaim`: a delete leaves the indexes at their old size, and
-`reclaim` rebuilds them while the site stays up. If the fraction is still high, shorten `article_retention_days`, then check for interaction rows
+`reclaim` rebuilds them while the site stays up. Articles a reader has saved are never pruned. If the fraction is still high, shorten `article_retention_days`, then check for interaction rows
 that should have been rolled up.
 
 ## How to restore a database backup
