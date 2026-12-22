@@ -1,10 +1,11 @@
 import type { ReactElement } from "react";
 
 import { BetaGateNotice } from "@/components/BetaGateNotice";
+import { EmptyState } from "@/components/EmptyState";
 import { SignInRequired } from "@/components/SignInRequired";
 import { getMe, type MeProfile } from "@/lib/api";
 import { getBrowsingSessionId } from "@/lib/browsingSession";
-import type { LocaleCode } from "@/lib/i18n";
+import { t, type LocaleCode } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 
 export interface AuthContext {
@@ -22,7 +23,7 @@ export type BetaAccessResult =
 
 /**
  * The gate every page behind ``/v1/feed``, ``/v1/saves``, ``/v1/follows`` or
- * ``/v1/history`` needs: signed in, *and* invite-redeemed. Two different
+ * ``/v1/history`` needs: signed in and, while ``INVITE_ONLY`` is on, invite-redeemed. Two different
  * reasons to fail, two different prompts - "sign in" is not "you need an
  * invite", and conflating them would send an already-signed-in reader back
  * through a login form that cannot fix their actual problem.
@@ -41,7 +42,22 @@ export async function requireBetaAccess(
   }
   const auth = { accessToken: session.accessToken, sessionId: await getBrowsingSessionId() };
   const profile = await getMe(auth);
-  if (!profile?.has_beta_access) {
+  if (!profile) {
+    // Unknown is not "needs an invite": say what happened and offer a retry.
+    return {
+      ok: false,
+      element: (
+        <div className="narrow">
+          <h1 className="visually-hidden">{t(locale, "account.degraded")}</h1>
+          <EmptyState
+            title={t(locale, "account.degraded")}
+            action={{ href: path, label: t(locale, "discover.retry") }}
+          />
+        </div>
+      ),
+    };
+  }
+  if (!profile.has_beta_access) {
     return { ok: false, element: <BetaGateNotice locale={locale} /> };
   }
   return { ok: true, auth, profile };

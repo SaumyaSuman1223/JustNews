@@ -131,7 +131,7 @@ export default async function AdminAnalyticsPage() {
 
       <h2 style={{ fontFamily: "var(--font-display)", fontSize: "1.1rem" }}>Retention</h2>
       <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-        Cohorts are the week a reader redeemed their invite, not account creation. Every cell is a
+        Cohorts are the week a reader redeemed an invite, or first signed in. Every cell is a
         percentage of that cohort&rsquo;s own size, shown next to it so a small cohort doesn&rsquo;t
         read as more meaningful than it is.
       </p>

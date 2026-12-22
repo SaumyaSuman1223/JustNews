@@ -282,6 +282,7 @@ const en = {
   "common.browseTopics": "Browse topics",
 
   "saved.heading": "Saved",
+  "account.degraded": "Your account is not loading right now.",
   "saved.degraded": "Saved articles are unavailable right now.",
   "saved.empty.title": "Nothing saved yet",
   "saved.empty.body":
@@ -794,6 +795,7 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "common.browseTopics": "Explorar temas",
 
     "saved.heading": "Guardados",
+    "account.degraded": "Tu cuenta no se está cargando en este momento.",
     "saved.degraded": "Los artículos guardados no están disponibles ahora mismo.",
     "saved.empty.title": "Todavía no has guardado nada",
     "saved.empty.body":
@@ -1303,6 +1305,7 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "common.browseTopics": "विषय देखें",
 
     "saved.heading": "सहेजे गए",
+    "account.degraded": "आपका खाता अभी लोड नहीं हो रहा है।",
     "saved.degraded": "सहेजे गए लेख अभी उपलब्ध नहीं हैं।",
     "saved.empty.title": "अभी तक कुछ सहेजा नहीं गया",
     "saved.empty.body":

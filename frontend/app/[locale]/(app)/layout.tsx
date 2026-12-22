@@ -39,10 +39,11 @@ export default async function AppShellLayout({
     cookies(),
     getBrowsingSessionId(),
   ]);
-  const hasBetaAccess = session
-    ? ((await getMe({ accessToken: session.accessToken, sessionId: browsingSessionId }))
-        ?.has_beta_access ?? false)
-    : false;
+  const profile = session
+    ? await getMe({ accessToken: session.accessToken, sessionId: browsingSessionId })
+    : null;
+  // Unknown is not "needs an invite": a slow API must not say so.
+  const hasBetaAccess = session !== null && (profile?.has_beta_access ?? true);
   const pathname = requestHeaders.get("x-pathname") ?? `/${active.code}`;
   const search = requestHeaders.get("x-search") ?? "";
   const collapsed = cookieStore.get(SIDEBAR_COOKIE)?.value === "collapsed";

@@ -141,6 +141,9 @@ Every promotion after this first one goes through `/admin/users` and is
 audit-logged; this one, by construction, cannot be.
 
 ### Inviting a beta reader
+Only needed while `INVITE_ONLY=true` is set on the API; without it anyone who
+signs in has full access (ADR 0021).
+
 `/admin/invites` creates a code (`POST /v1/admin/invites`, `max_uses`,
 optional `expires_at`). Send the code to the reader outside this system -
 there is no invite-sending email flow yet, only redemption

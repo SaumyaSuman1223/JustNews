@@ -14,6 +14,7 @@ from justnews_api.repositories import users as repo
 from justnews_core.errors import ValidationError
 from justnews_core.language import normalise_language_code
 from justnews_core.models import UserProfile
+from justnews_core.settings import get_settings
 
 MAX_LANGUAGES = 20
 # A beta-scale bound, not a page size - this is a one-shot "everything you
@@ -32,6 +33,17 @@ def validate_languages(codes: list[str]) -> list[str]:
         if code not in normalised:
             normalised.append(code)
     return normalised
+
+
+def has_access(profile: UserProfile | None) -> bool:
+    """Whether a signed-in reader may use what sign-in is for: anyone, or
+    while the site is invite-only, whoever redeemed a code. An admin always
+    passes - they need to be able to see the product they operate."""
+    if not get_settings().invite_only:
+        return True
+    return profile is not None and (
+        profile.role == "admin" or profile.invite_redeemed_at is not None
+    )
 
 
 async def get_or_create_profile(session: AsyncSession, user_id: UUID) -> UserProfile:
