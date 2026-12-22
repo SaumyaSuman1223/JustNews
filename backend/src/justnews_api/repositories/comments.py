@@ -9,6 +9,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
+from justnews_api.repositories.content import shown_comment
 from justnews_core.models import (
     Article,
     Comment,
@@ -406,6 +407,17 @@ async def story_article_ids(session: AsyncSession, story_id: int) -> list[int]:
         select(Article.id).where(Article.story_cluster_id == story_id, Article.removed_at.is_(None))
     )
     return list(result.all())
+
+
+async def count_shown(session: AsyncSession, article_ids: list[int]) -> int:
+    """Every comment and reply a reader could open, in any language: the same
+    number a card shows."""
+    count = await session.scalar(
+        select(func.count())
+        .select_from(Comment)
+        .where(Comment.article_id.in_(article_ids), shown_comment())
+    )
+    return count or 0
 
 
 async def list_threads(

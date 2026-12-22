@@ -1732,6 +1732,11 @@ export interface components {
         };
         /** ArticleOut */
         ArticleOut: {
+            /**
+             * Comment Count
+             * @description Comments and replies on the article's story, or on the article alone when it is in none. Filled for feed cards; null elsewhere and while comments are off.
+             */
+            comment_count?: number | null;
             coverage?: components["schemas"]["CoverageOut"] | null;
             /** Id */
             id: number;
@@ -1970,6 +1975,8 @@ export interface components {
             next_cursor: string | null;
             /** Other Languages */
             other_languages: components["schemas"]["LanguageCountOut"][];
+            /** Total */
+            total?: number | null;
         };
         /** CommentReportIn */
         CommentReportIn: {

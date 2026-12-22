@@ -202,6 +202,18 @@
       },
       "ArticleOut": {
         "properties": {
+          "comment_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Comments and replies on the article's story, or on the article alone when it is in none. Filled for feed cards; null elsewhere and while comments are off.",
+            "title": "Comment Count"
+          },
           "coverage": {
             "anyOf": [
               {
@@ -884,6 +896,17 @@
             },
             "title": "Other Languages",
             "type": "array"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
           }
         },
         "required": [

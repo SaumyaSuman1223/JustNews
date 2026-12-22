@@ -649,6 +649,11 @@ a.card__source:focus-visible {
   margin: 0;
 }
 
+.comments__total {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 .comments__sort,
 .comment__actions,
 .comment-form__buttons {
@@ -836,7 +841,7 @@ a.card__source:focus-visible {
 
 @media (pointer: coarse) {
   .comment__action,
-  .comment__toggle,
+  .comment .comment__toggle,
   .comments__others .link-button,
   .comment__ask label {
     min-block-size: 2.75rem;
@@ -2688,15 +2693,9 @@ a.card__source,
   align-items: center;
 }
 
-/* Under a finger: the card's buttons, the menu button and the search
-   filters at 44px, where a mouse is fine with less. */
+/* Under a finger: the search filters at 44px, where a mouse is fine with
+   less. The menu button and the card's buttons have theirs beside them. */
 @media (pointer: coarse) {
-  .story__action,
-  .topbar__menu {
-    inline-size: 2.75rem;
-    block-size: 2.75rem;
-  }
-
   .search-filter select,
   .search-filter input,
   .rail-link-button {
@@ -4883,6 +4882,13 @@ html[data-drawer-open] {
     color var(--dur-micro) var(--ease);
 }
 
+@media (pointer: coarse) {
+  .topbar__menu {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+}
+
 .sidebar__collapse:hover,
 .topbar__menu:hover {
   background: var(--surface-sub);
@@ -5776,6 +5782,32 @@ html[data-topbar-hidden] .topbar {
     background-color var(--dur-micro) var(--ease),
     color var(--dur-micro) var(--ease),
     transform var(--dur-micro) var(--ease);
+}
+
+/* The one action that can carry a number, so it may grow into a pill. */
+.story__comments {
+  grid-auto-flow: column;
+  gap: 0.25rem;
+  inline-size: auto;
+  min-inline-size: 2rem;
+  padding-inline: 0.375rem;
+  border-radius: 1rem;
+  font-size: var(--type-label);
+  font-variant-numeric: tabular-nums;
+  text-decoration: none;
+}
+
+/* 44px under a finger. After the sizes above, or they would win. */
+@media (pointer: coarse) {
+  .story__action {
+    inline-size: 2.75rem;
+    block-size: 2.75rem;
+  }
+
+  .story__comments {
+    inline-size: auto;
+    min-inline-size: 2.75rem;
+  }
 }
 
 .story__action:hover {

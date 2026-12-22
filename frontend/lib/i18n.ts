@@ -352,6 +352,8 @@ const en = {
   "comments.hideReplies": "Hide replies",
   "comments.loadFailed": "Comments did not load.",
   "comments.left": "{count} characters left",
+  "comments.count.one": "{count} comment",
+  "comments.count.other": "{count} comments",
   "comments.replies.one": "{count} reply",
   "comments.replies.other": "{count} replies",
   "comments.inLanguage.one": "Show {count} comment in {language}",
@@ -949,6 +951,8 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "comments.hideReplies": "Ocultar respuestas",
     "comments.loadFailed": "No se cargaron los comentarios.",
     "comments.left": "Quedan {count} caracteres",
+    "comments.count.one": "{count} comentario",
+    "comments.count.other": "{count} comentarios",
     "comments.replies.one": "{count} respuesta",
     "comments.replies.other": "{count} respuestas",
     "comments.inLanguage.one": "Mostrar {count} comentario en {language}",
@@ -1543,6 +1547,8 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "comments.hideReplies": "जवाब छिपाएँ",
     "comments.loadFailed": "टिप्पणियाँ लोड नहीं हुईं।",
     "comments.left": "{count} अक्षर बाकी",
+    "comments.count.one": "{count} टिप्पणी",
+    "comments.count.other": "{count} टिप्पणियाँ",
     "comments.replies.one": "{count} जवाब",
     "comments.replies.other": "{count} जवाब",
     "comments.inLanguage.one": "{language} में {count} टिप्पणी दिखाएँ",
@@ -1906,6 +1912,7 @@ type PluralBase =
   | "article.otherSources"
   | "comments.inLanguage"
   | "comments.replies"
+  | "comments.count"
   | "coverage.countries"
   | "coverage.languages"
   | "coverage.sources"
