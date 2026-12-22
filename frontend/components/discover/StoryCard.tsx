@@ -8,7 +8,14 @@ import { OutletIcon, originOf } from "@/components/discover/OutletIcon";
 import { ExternalIcon, HeartIcon, MoreIcon, ShareIcon } from "@/components/icons";
 import type { Article } from "@/lib/api";
 import type { DiscoverItem } from "@/lib/discoverView";
-import { formatRelativeTime, languageName, locales, t, tPlural, type LocaleCode } from "@/lib/i18n";
+import {
+  formatRelativeTime,
+  languageName,
+  languageTag,
+  t,
+  tPlural,
+  type LocaleCode,
+} from "@/lib/i18n";
 import { formatRankReason } from "@/lib/rankReason";
 import { reportClick as sendClick, useViewReport } from "@/lib/track";
 import { useHydrated } from "@/lib/useHydrated";
@@ -178,11 +185,6 @@ export function StoryCard({
 export function opensAtPublisher(article: Article): boolean {
   const coverage = article.coverage;
   return !coverage || (coverage.sources <= 1 && coverage.languages <= 1);
-}
-
-/** The `lang` value for an article's language. */
-function languageTag(code: string): string {
-  return locales.find((option) => option.code === code)?.htmlLang ?? code;
 }
 
 /**

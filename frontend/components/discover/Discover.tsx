@@ -87,6 +87,9 @@ export function Discover({
   learnsFromReading = false,
   initialSaved,
   readLanguages,
+  question,
+  briefing,
+  briefedStories,
   rail,
 }: {
   locale: LocaleCode;
@@ -103,6 +106,12 @@ export function Discover({
   initialSaved: number[];
   /** The languages this feed is in, e.g. "en,hi" - part of the cache key. */
   readLanguages: string;
+  /** What a first visit is asked, above everything. */
+  question?: React.ReactNode;
+  /** The day's few biggest stories, opening For You (ADR 0018). */
+  briefing?: React.ReactNode;
+  /** The stories told in it, which the feed below does not repeat. */
+  briefedStories: number[];
   /** The rail, placed after the first stories: beside the feed on a wide
    * screen, and in the flow after the lead and its row on a narrow one, so
    * a phone opens on the news rather than on the rail. */
@@ -251,7 +260,17 @@ export function Discover({
 
   // The impression surface each view logs under (the API's surface_for).
   const surface = view.kind === "topic" ? "topic" : view.kind === "top" ? "top" : "feed";
-  const blocks = useMemo(() => arrange(entry?.items ?? []), [entry?.items]);
+  const opening = view.kind === "for-you" ? briefing : null;
+  const items = entry?.items;
+  const blocks = useMemo(() => {
+    if (!opening) return arrange(items ?? []);
+    // The briefing already leads the page, and has told these stories.
+    const told = new Set(briefedStories);
+    return arrange(
+      (items ?? []).filter((item) => !told.has(item.article.story_cluster_id ?? -1)),
+      { lead: false },
+    );
+  }, [items, opening, briefedStories]);
   const feedClass = switched ? "discover__feed discover__feed--enter" : "discover__feed";
 
   function renderBlock(block: Block, blockIndex: number) {
@@ -269,7 +288,7 @@ export function Discover({
             canPersonalise={canPersonalise}
             saved={saved.has(item.article.id)}
             onSavedChange={onSavedChange}
-            priority={position === 0}
+            priority={position === 0 && !opening}
           />
         ))}
       </div>
@@ -285,6 +304,9 @@ export function Discover({
         onChange={go}
         readLanguages={readLanguages.split(",")}
       />
+
+      {question}
+      {opening}
 
       {/* Said plainly what For You goes on, so two tabs showing much the same
           stories read as a choice not yet made rather than a bug: without

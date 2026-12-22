@@ -513,6 +513,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/briefing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Briefing
+         * @description The few stories most newsrooms are reporting, and how each put it.
+         *
+         *     The same for every reader of the same languages, and nothing is logged:
+         *     it is an editorial list by a stated rule, not a recommendation (ADR 0018).
+         *
+         *     Cache: 120s fresh + 600s stale (ADR 0014).
+         */
+        get: operations["briefing_v1_briefing_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/clicks": {
         parameters: {
             query?: never;
@@ -1577,6 +1602,21 @@ export interface components {
             coverage: components["schemas"]["LanguageCoverageOut"][];
             story: components["schemas"]["StoryOut"];
         };
+        /** BriefingStoryOut */
+        BriefingStoryOut: {
+            /** @description The report that stands for the story. */
+            article: components["schemas"]["ArticleOut"];
+            /**
+             * Coverage
+             * @description Every language the story is reported in, counted, most-covered first.
+             */
+            coverage: components["schemas"]["LanguageCoverageOut"][];
+            /**
+             * Headlines
+             * @description How other outlets headlined it - in the reader's languages, never others.
+             */
+            headlines: components["schemas"]["OutletHeadlineOut"][];
+        };
         /** CategoryOut */
         CategoryOut: {
             /** Id */
@@ -2094,6 +2134,29 @@ export interface components {
             article_id: number;
             /** Surface */
             surface: string;
+        };
+        /** OutletHeadlineOut */
+        OutletHeadlineOut: {
+            /** Article Id */
+            article_id: number;
+            /**
+             * Country
+             * @description The outlet's country, ISO 3166-1 alpha-2.
+             */
+            country: string | null;
+            /** Language */
+            language: string;
+            /** Source Name */
+            source_name: string;
+            /** Source Slug */
+            source_slug: string;
+            /** Title */
+            title: string;
+            /**
+             * Url
+             * @description The report at its publisher.
+             */
+            url: string;
         };
         /** OutletOut */
         OutletOut: {
@@ -3539,6 +3602,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BlindspotOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    briefing_v1_briefing_get: {
+        parameters: {
+            query: {
+                /** @description The reader's languages, first choice first. Headlines come only in these. */
+                languages: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BriefingStoryOut"][];
                 };
             };
             /** @description Validation Error */

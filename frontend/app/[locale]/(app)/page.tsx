@@ -1,13 +1,16 @@
 import type { Metadata } from "next";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { notFound } from "next/navigation";
 import { Suspense } from "react";
 
+import { Briefing } from "@/components/discover/Briefing";
 import { Discover, type DiscoverTopic } from "@/components/discover/Discover";
 import { DiscoverSkeleton, RailSkeleton } from "@/components/discover/DiscoverSkeleton";
+import { LanguageQuestion } from "@/components/discover/LanguageQuestion";
 import { DiscoverRail } from "@/components/rail/DiscoverRail";
 import {
   getAcrossLanguages,
+  getBriefing,
   getIssueFrontPage,
   getMarketTiles,
   getTodaysIssue,
@@ -21,6 +24,7 @@ import { discoverReader, loadDiscoverPage, savedArticleIds } from "@/lib/discove
 import { parseView, viewTitle, type DiscoverView } from "@/lib/discoverView";
 import { getLocale, isLocaleCode, t, type LocaleCode } from "@/lib/i18n";
 import { INTERESTS_DISMISSED_COOKIE } from "@/lib/interests";
+import { suggestedLanguages } from "@/lib/readingLanguages";
 import {
   RAIL_COOKIE,
   TEMP_UNIT_COOKIE,
@@ -128,6 +132,9 @@ export default async function DiscoverRoute({
   );
 }
 
+/** Fewer stories than this is not a briefing, and the feed says it better. */
+const MIN_BRIEFING = 3;
+
 /** The feed: who is reading, their first page, and what the tabs need. */
 async function DiscoverFeed({ locale, view }: { locale: LocaleCode; view: DiscoverView }) {
   const reader = await discoverReader(locale);
@@ -136,8 +143,9 @@ async function DiscoverFeed({ locale, view }: { locale: LocaleCode; view: Discov
   // feed back. (Starting it only after the feed was measured and dropped:
   // the feed was no faster and the rail arrived seconds later.)
   const rail = loadRail(locale, reader.languages);
-  const [page, topicList, saved, cookieStore] = await Promise.all([
+  const [page, briefing, topicList, saved, cookieStore] = await Promise.all([
     loadDiscoverPage(reader, view, locale),
+    getBriefing(reader.languages),
     getTopics(locale),
     savedArticleIds(reader),
     cookies(),
@@ -163,6 +171,10 @@ async function DiscoverFeed({ locale, view }: { locale: LocaleCode; view: Discov
       : undefined;
   const topics = deeper ? [...menuTopics, deeper] : menuTopics;
 
+  const stories = briefing.data.length >= MIN_BRIEFING ? briefing.data : [];
+  const told = stories.flatMap((story) => story.article.story_cluster_id ?? []);
+  const suggested = suggestedLanguages((await headers()).get("accept-language"), locale);
+
   return (
     <>
       {page.degraded && (
@@ -181,17 +193,27 @@ async function DiscoverFeed({ locale, view }: { locale: LocaleCode; view: Discov
         learnsFromReading={reader.consented}
         initialSaved={saved}
         readLanguages={reader.languages}
+        question={
+          reader.languagesChosen ? null : <LanguageQuestion locale={locale} suggested={suggested} />
+        }
+        briefing={stories.length > 0 ? <Briefing locale={locale} stories={stories} /> : null}
+        briefedStories={told}
         rail={
           <Suspense fallback={<RailSkeleton />}>
             <Rail
               locale={locale}
               rail={rail}
+              told={view.kind === "for-you" ? told : []}
               weatherPlace={parseWeatherPlace(cookieStore.get(WEATHER_COOKIE)?.value)}
               tempUnit={cookieStore.get(TEMP_UNIT_COOKIE)?.value === "f" ? "f" : "c"}
               initialPrefs={parseRailPrefs(cookieStore.get(RAIL_COOKIE)?.value)}
-              // Asked until the reader answers - by choosing, or by closing it.
+              // Asked until the reader answers - by choosing, or by closing it -
+              // and only once they have answered the languages: one question
+              // at a time.
               askInterests={
-                reader.interests.length === 0 && !cookieStore.get(INTERESTS_DISMISSED_COOKIE)
+                reader.languagesChosen &&
+                reader.interests.length === 0 &&
+                !cookieStore.get(INTERESTS_DISMISSED_COOKIE)
               }
               interestTopics={menuTopics}
             />
@@ -206,6 +228,7 @@ async function DiscoverFeed({ locale, view }: { locale: LocaleCode; view: Discov
 async function Rail({
   locale,
   rail,
+  told,
   weatherPlace,
   tempUnit,
   initialPrefs,
@@ -214,15 +237,19 @@ async function Rail({
 }: {
   locale: LocaleCode;
   rail: ReturnType<typeof loadRail>;
+  /** Stories the briefing beside it already tells. */
+  told: number[];
   weatherPlace: WeatherPlace | null;
   tempUnit: "c" | "f";
   initialPrefs: RailPrefs;
   askInterests: boolean;
   interestTopics: DiscoverTopic[];
 }) {
+  const loaded = await rail;
+  const acrossLanguages = loaded.acrossLanguages.filter((item) => !told.includes(item.story.id));
   return (
     <DiscoverRail
-      data={{ locale, ...(await rail), weatherPlace, tempUnit }}
+      data={{ locale, ...loaded, acrossLanguages, weatherPlace, tempUnit }}
       initialPrefs={initialPrefs}
       askInterests={askInterests}
       interestTopics={interestTopics}

@@ -49,6 +49,8 @@ export async function discoverReader(locale: LocaleCode) {
     consented,
     hasBetaAccess: profile?.has_beta_access ?? false,
     languages: readerLanguages(chosen, locale),
+    /** Whether they have ever said which languages they read. */
+    languagesChosen: chosen.length > 0,
     interests: parseInterests(store.get(INTERESTS_COOKIE)?.value),
     // This device's recent reads - only ever set with consent (lib/readHistory.ts).
     history: consented ? parseReadHistory(store.get(READ_HISTORY_COOKIE)?.value) : [],

@@ -500,6 +500,17 @@ const en = {
   "discover.tab.top": "Top",
   "discover.tab.topics": "Topics",
   "discover.alsoIn": "also in {languages}",
+  "briefing.title": "The briefing",
+  "briefing.note": "{count} stories several newsrooms are reporting, and how each put it.",
+  "briefing.others": "How others put it",
+  "briefing.elsewhere": "Other outlets are telling it in {languages}.",
+  "briefing.done": "That's the briefing. You're caught up.",
+  "briefing.more": "More stories follow if you want them.",
+  "ask.title": "Which languages do you read?",
+  "ask.body":
+    "Choose all of them. The same event is often told differently in another language, and here you see both.",
+  "ask.save": "Show my news",
+  "ask.skip": "Only {language}",
   "readIn.label": "Read in",
   "readIn.summary": "Stories in {languages}. Change languages",
   "readIn.legend": "Show stories in",
@@ -1000,6 +1011,18 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "discover.tab.top": "Destacadas",
     "discover.tab.topics": "Temas",
     "discover.alsoIn": "también en {languages}",
+    "briefing.title": "El resumen",
+    "briefing.note":
+      "{count} historias que publican varias redacciones, y cómo las titula cada una.",
+    "briefing.others": "Cómo lo titulan otros",
+    "briefing.elsewhere": "Otros medios lo cuentan en {languages}.",
+    "briefing.done": "Hasta aquí el resumen. Ya estás al día.",
+    "briefing.more": "Si quieres más, siguen otras historias.",
+    "ask.title": "¿En qué idiomas lees?",
+    "ask.body":
+      "Elige todos. Un mismo hecho se cuenta a menudo de otra manera en otro idioma, y aquí ves ambas versiones.",
+    "ask.save": "Ver mis noticias",
+    "ask.skip": "Solo {language}",
     "readIn.label": "Leer en",
     "readIn.summary": "Historias en {languages}. Cambiar idiomas",
     "readIn.legend": "Mostrar historias en",
@@ -1494,6 +1517,17 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "discover.tab.top": "शीर्ष",
     "discover.tab.topics": "विषय",
     "discover.alsoIn": "{languages} में भी",
+    "briefing.title": "आज का सार",
+    "briefing.note": "{count} ख़बरें जो कई न्यूज़रूम में छपीं, और हर एक ने उन्हें कैसे लिखा।",
+    "briefing.others": "दूसरों ने कैसे लिखा",
+    "briefing.elsewhere": "दूसरे स्रोत इसे इन भाषाओं में दे रहे हैं: {languages}।",
+    "briefing.done": "सार यहीं पूरा हुआ। आपने सब देख लिया।",
+    "briefing.more": "और पढ़ना चाहें तो आगे और ख़बरें हैं।",
+    "ask.title": "आप कौन-सी भाषाएँ पढ़ते हैं?",
+    "ask.body":
+      "सभी चुनें। एक ही घटना दूसरी भाषा में अक्सर अलग ढंग से बताई जाती है, और यहाँ आप दोनों देखते हैं।",
+    "ask.save": "मेरी ख़बरें दिखाएँ",
+    "ask.skip": "सिर्फ़ {language}",
     "readIn.label": "पढ़ें",
     "readIn.summary": "{languages} में ख़बरें। भाषाएँ बदलें",
     "readIn.legend": "इन भाषाओं में ख़बरें दिखाएँ",
@@ -1735,6 +1769,35 @@ export function languageName(
     // Not a language code at all; its upper-cased code is the honest label.
   }
   return capitalize ? name.charAt(0).toLocaleUpperCase(locale) + name.slice(1) : name;
+}
+
+/** The `lang` value for content in a language: ours when it is one of the
+ * interface's, the bare code otherwise. */
+export function languageTag(code: string): string {
+  return locales.find((option) => option.code === code)?.htmlLang ?? code;
+}
+
+const regionNames = new Map<LocaleCode, Intl.DisplayNames>();
+
+/** A country's name in the reader's language, from its ISO 3166 code. */
+export function regionName(code: string, locale: LocaleCode): string {
+  let names = regionNames.get(locale);
+  if (!names) {
+    names = new Intl.DisplayNames([locale], { type: "region" });
+    regionNames.set(locale, names);
+  }
+  try {
+    return names.of(code.toUpperCase()) ?? code;
+  } catch {
+    return code;
+  }
+}
+
+/** "French, Arabic and Spanish", as the reader's language joins a list. */
+export function languageList(codes: string[], locale: LocaleCode): string {
+  return new Intl.ListFormat(locale, { type: "conjunction" }).format(
+    codes.map((code) => languageName(code, locale)),
+  );
 }
 
 /** Locale-aware relative time, e.g. "3 hours ago" / "منذ ٣ ساعات". */

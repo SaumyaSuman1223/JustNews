@@ -4930,8 +4930,10 @@ html[data-topbar-hidden] .topbar {
   color: var(--text-muted);
 }
 
-/* The interests card is already asking; the line would only repeat it. */
-.discover-page:has(.interests) .discover__note {
+/* The interests card is already asking and the line would only repeat it; and
+   on a first visit the languages come first, one question at a time. */
+.discover-page:has(.interests) .discover__note,
+.discover-page:has(.ask) .discover__note {
   display: none;
 }
 
@@ -5109,6 +5111,259 @@ html[data-topbar-hidden] .topbar {
   .discover__block--card {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+/* --- the briefing (ADR 0018) ------------------------------------------------
+ *
+ * Parallel text: a story in the reader's language, and beside it how other
+ * newsrooms put the same event. Two columns that keep one line down the
+ * page, so the eye can go down either side or across. */
+.briefing {
+  padding-block-start: var(--space-6);
+}
+
+.briefing__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-4);
+  padding-block-end: var(--space-3);
+  border-block-end: 3px solid var(--text);
+}
+
+.briefing__title,
+.ask__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: var(--type-display-l);
+  font-stretch: var(--stretch-display);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-tight);
+}
+
+.briefing__note {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-body-s);
+}
+
+.briefing__stories,
+.brief__voices ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.brief {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-6);
+  border-block-end: 1px solid var(--border);
+}
+
+.brief__told {
+  display: grid;
+  gap: var(--space-4);
+  align-content: start;
+}
+
+.brief__text {
+  display: grid;
+  gap: var(--space-2);
+  align-content: start;
+}
+
+.brief__title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.35rem, 1.1rem + 0.9vw, 1.65rem);
+  font-stretch: var(--stretch-headline);
+  font-weight: var(--weight-headline);
+  line-height: var(--leading-snug);
+  text-wrap: balance;
+}
+
+.brief__title a,
+.voice__title {
+  color: inherit;
+  text-decoration: none;
+}
+
+.brief__title a:hover,
+.voice__title:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.15em;
+}
+
+.brief--lead .brief__title {
+  font-size: clamp(1.9rem, 1.2rem + 2.2vw, 2.9rem);
+  font-stretch: var(--stretch-display);
+  font-weight: var(--weight-display);
+  line-height: var(--leading-display);
+}
+
+.brief__snippet {
+  margin: 0;
+  max-inline-size: var(--measure);
+  color: var(--text-mid);
+  font-family: var(--font-text);
+  font-size: var(--type-body-l);
+  line-height: 1.55;
+}
+
+.brief__source,
+.brief__reach,
+.voice__source {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-label);
+}
+
+.brief__elsewhere {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--type-body-s);
+}
+
+.brief__reach {
+  font-variant-numeric: tabular-nums;
+}
+
+.brief__reach b,
+.voice__language {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.brief__media {
+  position: relative;
+  overflow: hidden;
+  align-self: start;
+  background: var(--surface-sub);
+  aspect-ratio: 3 / 2;
+}
+
+/* A picture that did not load leaves text, not an empty frame. */
+.brief__media:not(:has(img)) {
+  display: none;
+}
+
+.brief__media img {
+  object-fit: cover;
+}
+
+.brief__voices ul {
+  display: grid;
+  gap: var(--space-4);
+}
+
+.brief__voices-title {
+  margin: 0 0 var(--space-3);
+  color: var(--text-mid);
+  font-size: var(--type-body-s);
+  font-weight: 600;
+}
+
+.voice {
+  display: grid;
+  gap: var(--space-1);
+  align-content: start;
+}
+
+.voice__title {
+  color: var(--text-mid);
+  font-family: var(--font-display);
+  font-size: 1.06rem;
+  font-stretch: var(--stretch-headline);
+  line-height: var(--leading-snug);
+}
+
+.briefing__done {
+  margin: 0;
+  padding-block: var(--space-6) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--type-body-l);
+}
+
+.briefing__done strong {
+  color: var(--text);
+}
+
+@media (min-width: 48rem) {
+  .brief {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: var(--space-8);
+  }
+
+  .brief--lead {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-6);
+  }
+
+  .brief--lead .brief__told:has(img) {
+    grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+    gap: var(--space-8);
+  }
+
+  .brief--lead .brief__voices ul {
+    grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+    gap: var(--space-6);
+  }
+}
+
+/* --- the first visit's one question ---------------------------------------- */
+
+.ask {
+  display: grid;
+  gap: var(--space-4);
+  margin-block-start: var(--space-6);
+  padding: var(--space-6);
+  background: var(--surface);
+}
+
+.ask__body {
+  margin: var(--space-1) 0 0;
+  max-inline-size: 58ch;
+  color: var(--text-mid);
+}
+
+.ask__choices,
+.ask__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.ask__actions {
+  gap: var(--space-4);
+}
+
+.ask__choice {
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: none;
+  color: var(--text);
+  font-family: var(--font-endonym);
+  font-size: 1.15rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-micro) var(--ease),
+    border-color var(--dur-micro) var(--ease);
+}
+
+.ask__choice:hover {
+  background: var(--surface-sub);
+}
+
+.ask__choice[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .discover__empty,

@@ -227,6 +227,26 @@ class AcrossLanguagesOut(BaseModel):
     )
 
 
+class OutletHeadlineOut(BaseModel):
+    article_id: int
+    title: str
+    url: str = Field(description="The report at its publisher.")
+    language: str
+    source_name: str
+    source_slug: str
+    country: str | None = Field(description="The outlet's country, ISO 3166-1 alpha-2.")
+
+
+class BriefingStoryOut(BaseModel):
+    article: ArticleOut = Field(description="The report that stands for the story.")
+    headlines: list[OutletHeadlineOut] = Field(
+        description="How other outlets headlined it - in the reader's languages, never others."
+    )
+    coverage: list[LanguageCoverageOut] = Field(
+        description="Every language the story is reported in, counted, most-covered first."
+    )
+
+
 class StatsOut(BaseModel):
     articles: int
     sources: int
@@ -440,6 +460,59 @@ async def blindspots(
         )
         for item in found
     ]
+
+
+@router.get("/briefing", response_model=list[BriefingStoryOut])
+async def briefing(
+    session: AsyncSession = Depends(get_session),
+    languages: str = Query(
+        examples=["en,hi"],
+        description="The reader's languages, first choice first. Headlines come only in these.",
+    ),
+    limit: int = Query(default=5, ge=1, le=10),
+) -> list[BriefingStoryOut]:
+    """The few stories most newsrooms are reporting, and how each put it.
+
+    The same for every reader of the same languages, and nothing is logged:
+    it is an editorial list by a stated rule, not a recommendation (ADR 0018).
+
+    Cache: 120s fresh + 600s stale (ADR 0014).
+    """
+    requested = service.parse_languages(languages) or []
+    if not requested:
+        raise ValidationError("languages must name at least one language")
+
+    async def load(s: AsyncSession) -> list[dict[str, Any]]:
+        return [
+            BriefingStoryOut(
+                article=ArticleOut.from_row(story.article),
+                headlines=[
+                    OutletHeadlineOut(
+                        article_id=h.article_id,
+                        title=h.title,
+                        url=h.url,
+                        language=h.language,
+                        source_name=h.source_name,
+                        source_slug=h.source_slug,
+                        country=h.country,
+                    )
+                    for h in story.headlines
+                ],
+                coverage=[LanguageCoverageOut.from_row(entry) for entry in story.coverage],
+            ).model_dump(mode="json")
+            for story in await service.get_briefing(s, languages=requested, limit=limit)
+        ]
+
+    payload = await cache.read_through(
+        # In the reader's order, not sorted: the first language is the one a
+        # story is told in.
+        f"briefing:{','.join(requested)}:{limit}",
+        ttl=120,
+        stale=600,
+        session=session,
+        load=load,
+    )
+    return [BriefingStoryOut.model_validate(item) for item in payload]
 
 
 @router.get("/across-languages", response_model=list[AcrossLanguagesOut])
