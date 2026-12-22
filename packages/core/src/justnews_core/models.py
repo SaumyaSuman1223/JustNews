@@ -36,6 +36,7 @@ from sqlalchemy import (
     Text,
     UniqueConstraint,
     func,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB, TSVECTOR, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -791,6 +792,116 @@ class Feedback(Base):
     )
 
     __table_args__ = (Index("ix_feedback_created", created_at.desc()),)
+
+
+class CommentAuthor(Base):
+    """The public name a reader comments under, and whether they still may.
+
+    Not columns on ``UserProfile``: a profile is readable by its owner alone
+    and a name by everyone (migration 0023). ``name_key`` is the name folded
+    for comparison, so two readers cannot look like one."""
+
+    __tablename__ = "comment_authors"
+
+    user_id: Mapped[Any] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    display_name: Mapped[str] = mapped_column(String(30), nullable=False)
+    name_key: Mapped[str] = mapped_column(String(60), nullable=False)
+    blocked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=_utcnow()
+    )
+
+    __table_args__ = (UniqueConstraint("name_key", name="uq_comment_authors_name_key"),)
+
+
+class Comment(Base):
+    """A reader's comment on an article, or a reply (ADR 0022).
+
+    Two levels: a reply's ``thread_id`` is the comment that started the
+    thread, and ``reply_to_id`` the one it answers. A deleted comment keeps
+    its row, without its text, so the replies under it still make sense."""
+
+    __tablename__ = "comments"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    article_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("articles.id", ondelete="CASCADE"), nullable=False
+    )
+    author_id: Mapped[Any | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("comment_authors.user_id", ondelete="SET NULL")
+    )
+    thread_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("comments.id", ondelete="CASCADE")
+    )
+    reply_to_id: Mapped[int | None] = mapped_column(
+        BigInteger, ForeignKey("comments.id", ondelete="SET NULL")
+    )
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    language: Mapped[str] = mapped_column(String(12), nullable=False)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    #: Why it waits for review, when ``status`` is ``held``.
+    held_for: Mapped[str | None] = mapped_column(String(20))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=_utcnow()
+    )
+    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "status in ('visible', 'held', 'removed', 'deleted')", name="ck_comments_status"
+        ),
+        CheckConstraint("char_length(body) <= 2000", name="ck_comments_body_length"),
+        CheckConstraint("(status = 'deleted') = (body = '')", name="ck_comments_deleted_empty"),
+        Index("ix_comments_article", "article_id", id.desc()),
+        Index("ix_comments_thread", "thread_id", "id"),
+        Index("ix_comments_author", "author_id", created_at.desc()),
+        Index("ix_comments_held", "id", postgresql_where=text("status = 'held'")),
+    )
+
+
+class CommentLike(Base):
+    __tablename__ = "comment_likes"
+
+    comment_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("comments.id", ondelete="CASCADE"), primary_key=True
+    )
+    user_id: Mapped[Any] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="CASCADE"), primary_key=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=_utcnow()
+    )
+
+    __table_args__ = (Index("ix_comment_likes_user", "user_id"),)
+
+
+class CommentReport(Base):
+    __tablename__ = "comment_reports"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    comment_id: Mapped[int] = mapped_column(
+        BigInteger, ForeignKey("comments.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[Any] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("user_profiles.id", ondelete="CASCADE"), nullable=False
+    )
+    reason: Mapped[str] = mapped_column(String(10), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=_utcnow()
+    )
+    #: Set when an admin has decided on the comment.
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    __table_args__ = (
+        CheckConstraint(
+            "reason in ('spam', 'abuse', 'hate', 'false', 'other')",
+            name="ck_comment_reports_reason",
+        ),
+        UniqueConstraint("comment_id", "user_id", name="uq_comment_reports_comment_user"),
+        Index("ix_comment_reports_user", "user_id"),
+    )
 
 
 class FeatureFlag(Base):
