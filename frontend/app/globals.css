@@ -1973,6 +1973,33 @@ span.comment-form__field,
   margin-block-start: var(--space-2);
 }
 
+/* On an article, two sets of buttons in one row, and the row's height kept
+   while they are fetched. */
+.article-actions {
+  align-items: center;
+  min-block-size: 2rem;
+}
+
+.article-actions > .card__actions {
+  margin: 0;
+}
+
+.article-waiting {
+  display: grid;
+  gap: var(--space-4);
+  min-block-size: 24rem;
+  align-content: start;
+  margin-block: var(--space-12);
+}
+
+.article-waiting .skeleton {
+  block-size: 1.1rem;
+}
+
+.article-waiting .skeleton:first-child {
+  inline-size: 40%;
+}
+
 /* What a card says back after an action. Sized with the metadata row rather
    than the headline - it is an answer, not news. */
 .card__status {

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { after } from "next/server";
+import { Suspense } from "react";
 
 import { PublisherImage } from "@/components/PublisherImage";
 import { StoryCoverage, type CoverageColumn } from "@/components/discover/StoryCoverage";
@@ -15,7 +17,6 @@ import {
   markStorySeen,
   type StoryDetail,
 } from "@/lib/api";
-import { getBrowsingSessionId } from "@/lib/browsingSession";
 import { curatedTopicLabel } from "@/lib/curatedTopics";
 import { discoverReader } from "@/lib/discover";
 import { viewHref } from "@/lib/discoverView";
@@ -27,8 +28,8 @@ import {
   t,
   tPlural,
   languageName,
+  type LocaleCode,
 } from "@/lib/i18n";
-import { getSession } from "@/lib/session";
 
 interface RouteParams {
   locale: string;
@@ -106,23 +107,6 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
   const detail = await loadStory(id, active.code);
   if (!detail) notFound();
 
-  const [session, reader, related] = await Promise.all([
-    getSession(),
-    discoverReader(active.code),
-    detail.category
-      ? getTopicStories(detail.category.id, 6).then((page) =>
-          page.data.filter((story) => story.id !== detail.story.id).slice(0, 5),
-        )
-      : Promise.resolve([]),
-  ]);
-  const auth = session
-    ? { accessToken: session.accessToken, sessionId: await getBrowsingSessionId() }
-    : null;
-  const following = auth ? await getStoryFollowState(auth, detail.story.id) : null;
-  // Opening the story is what "seen" means for "N new reports since you
-  // looked" (fifth pass F2) - so a follower's visit resets their count.
-  if (auth && following) await markStorySeen(auth, detail.story.id);
-
   const voice = voiceOf(detail, active.code);
   const titleLang = locales.find((option) => option.code === voice.language)?.htmlLang;
   const category = detail.category
@@ -198,18 +182,9 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
               linkTo={(language) => `#coverage-${language}`}
             />
           )}
-          {/* Null when it cannot be known (signed out, no beta access): no
-            control at all rather than one that cannot work. */}
-          {following !== null && (
-            <div className="story-header__actions">
-              <FollowStoryButton
-                storyId={detail.story.id}
-                locale={active.code}
-                following={following}
-                revalidatePath={`/${active.code}/story/${detail.story.id}`}
-              />
-            </div>
-          )}
+          <Suspense fallback={null}>
+            <Follow storyId={detail.story.id} locale={active.code} />
+          </Suspense>
         </div>
         {voice.image && (
           <PublisherImage
@@ -239,35 +214,90 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
       )}
 
       {voice.articleId !== null && (
-        <Comments
-          locale={active.code}
-          target={{ kind: "story", id: detail.story.id }}
-          postTo={voice.articleId}
-          languages={reader.languages}
-          path={`/${active.code}/story/${detail.story.id}`}
-          auth={reader.auth}
-        />
+        <Suspense fallback={<div id="comments" />}>
+          <StoryComments storyId={detail.story.id} postTo={voice.articleId} locale={active.code} />
+        </Suspense>
       )}
 
-      {related.length > 0 && (
-        <section className="coverage-group">
-          {/* Other stories filed under this one's topic - not stories about
-              this event, so the heading names the topic rather than calling
-              them related. */}
-          <h2 className="coverage-group__heading">
-            {category
-              ? t(active.code, "story.moreIn", { topic: category.label })
-              : t(active.code, "story.related.heading")}
-          </h2>
-          <ul className="related-topics">
-            {related.map((story) => (
-              <li key={story.id}>
-                <Link href={`/${active.code}/story/${story.id}`}>{story.title}</Link>
-              </li>
-            ))}
-          </ul>
-        </section>
+      {category && (
+        <Suspense fallback={null}>
+          <MoreInTopic storyId={detail.story.id} category={category} locale={active.code} />
+        </Suspense>
       )}
     </>
+  );
+}
+
+/** Nothing when it cannot be known (signed out, no beta access), rather than
+ * a control that cannot work. */
+async function Follow({ storyId, locale }: { storyId: number; locale: LocaleCode }) {
+  const { auth } = await discoverReader(locale);
+  const following = auth ? await getStoryFollowState(auth, storyId) : null;
+  if (!auth || following === null) return null;
+  // Opening the story is what "seen" means for "N new reports since you
+  // looked" (fifth pass F2). Reset once the page has gone out, not before.
+  if (following) after(() => markStorySeen(auth, storyId));
+  return (
+    <div className="story-header__actions">
+      <FollowStoryButton
+        storyId={storyId}
+        locale={locale}
+        following={following}
+        revalidatePath={`/${locale}/story/${storyId}`}
+      />
+    </div>
+  );
+}
+
+async function StoryComments({
+  storyId,
+  postTo,
+  locale,
+}: {
+  storyId: number;
+  postTo: number;
+  locale: LocaleCode;
+}) {
+  const reader = await discoverReader(locale);
+  return (
+    <Comments
+      locale={locale}
+      target={{ kind: "story", id: storyId }}
+      postTo={postTo}
+      languages={reader.languages}
+      path={`/${locale}/story/${storyId}`}
+      auth={reader.auth}
+    />
+  );
+}
+
+/** Other stories filed under this one's topic - not stories about this event,
+ * so the heading names the topic rather than calling them related. */
+async function MoreInTopic({
+  storyId,
+  category,
+  locale,
+}: {
+  storyId: number;
+  category: { id: string; label: string };
+  locale: LocaleCode;
+}) {
+  const stories = (await getTopicStories(category.id, 6)).data
+    .filter((story) => story.id !== storyId)
+    .slice(0, 5);
+  if (stories.length === 0) return null;
+  return (
+    <section className="coverage-group">
+      <h2 className="coverage-group__heading">
+        {t(locale, "story.moreIn", { topic: category.label })}
+      </h2>
+      <ul className="related-topics">
+        {stories.map((story) => (
+          <li key={story.id}>
+            <Link href={`/${locale}/story/${story.id}`}>{story.title}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
