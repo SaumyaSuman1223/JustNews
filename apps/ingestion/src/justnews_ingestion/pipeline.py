@@ -28,7 +28,8 @@ half-written picture of why.
 
 The fifth is the intake budget. The database holds ninety days of about 800
 articles a day, not of everything eighty feeds publish, so a run stores its
-share, dealt round the feeds newest first (`_deal`).
+share: first the stories several outlets are carrying, then the rest dealt
+round the feeds newest first (`_deal`, ADR 0019).
 """
 
 from __future__ import annotations
@@ -41,6 +42,7 @@ from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
 import httpx
+import numpy as np
 from sqlalchemy import cast, func, select, update
 from sqlalchemy.dialects.postgresql import REGCONFIG, insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -458,11 +460,23 @@ async def run_ingestion(
                 allowance = await _intake_allowance(session, settings, run_id=run_id, now=now)
                 overrides = await load_category_overrides(session)
 
-            stats.articles_deferred = _deal(batches, allowance)
+            compared_at = time.monotonic()
+            shared: dict[str, int] = {}
+            # With room for everything there is nothing to choose between.
+            if 0 < allowance < sum(len(batch.entries) for batch in batches):
+                shared = _reported_elsewhere(
+                    batches,
+                    embedder,
+                    since=now - _SHARED_WINDOW,
+                    min_cosine=settings.dedup_embedding_min_cosine,
+                )
+            stats.articles_deferred = _deal(batches, allowance, shared)
             log.info(
                 "ingest_intake",
                 run_id=run_id,
                 allowance=allowance,
+                shared=len(shared),
+                compare_seconds=round(time.monotonic() - compared_at, 1),
                 chosen=sum(len(batch.entries) for batch in batches),
                 deferred=stats.articles_deferred,
             )
@@ -568,11 +582,18 @@ class FeedBatch:
     source_id: int
     topic_hint: str | None
     entries: list[ParsedEntry]
+    #: Entries of this feed that are stored already. Never stored again; they
+    #: show which stories this outlet has reported.
+    held: list[ParsedEntry] = field(default_factory=list)
     deferred: int = 0
 
 
 #: URLs per screening query.
 _SCREEN_BATCH = 500
+
+#: How recent a report has to be to make another outlet's worth storing first.
+#: The briefing's own window: an older story is not on the front page.
+_SHARED_WINDOW = timedelta(hours=36)
 
 
 async def _screen(
@@ -588,25 +609,29 @@ async def _screen(
     episode, and not so old that the retention window would delete them."""
     fetched = [result for result in results if result.status == "ok"]
     urls = list({entry.url_canonical for result in fetched for entry in result.entries})
-    known: set[str] = set()
+    stored: set[str] = set()
     for start in range(0, len(urls), _SCREEN_BATCH):
-        known |= await dedup.filter_known_urls(session, urls[start : start + _SCREEN_BATCH])
+        stored |= await dedup.filter_known_urls(session, urls[start : start + _SCREEN_BATCH])
+    known = set(stored)
 
     oldest = datetime.now(UTC) - timedelta(days=settings.article_retention_days)
     batches = []
     for result in fetched:
         fresh = []
+        held = []
         for entry in result.entries:
             stats.entries_seen += 1
             if entry.url_canonical in known:
                 stats.articles_duplicate += 1
+                if entry.url_canonical in stored:
+                    held.append(entry)
                 continue
             known.add(entry.url_canonical)
             if entry.published_at > oldest and not is_programme_episode(entry.url_canonical):
                 fresh.append(entry)
         fresh.sort(key=lambda entry: entry.published_at, reverse=True)
         source_id, topic_hint, _, _ = feed_meta[result.feed_id]
-        batches.append(FeedBatch(result, source_id, topic_hint, fresh))
+        batches.append(FeedBatch(result, source_id, topic_hint, fresh, held))
     return batches
 
 
@@ -632,25 +657,72 @@ async def _intake_allowance(
     return min(left, max(math.ceil(per_day * hours / 24), math.ceil(left / 4)))
 
 
-def _deal(batches: list[FeedBatch], allowance: int) -> int:
-    """Cut the batches to ``allowance`` entries, one from each feed in turn
-    from its newest, and return how many were left for a later run. Whichever
-    feeds came first used to take everything: a front page of one publisher,
-    while the Hindi feeds waited days for their turn."""
-    dealt = [0] * len(batches)
-    left = allowance
+def _reported_elsewhere(
+    batches: list[FeedBatch], embedder: Embedder, *, since: datetime, min_cosine: float
+) -> dict[str, int]:
+    """For each new entry another outlet is also reporting: how many others.
+
+    The same test of "same event" that clusters articles once stored, run
+    beforehand over the feeds themselves, held entries included - a report
+    that follows one stored this morning is as shared as one that beat it.
+    """
+    reports = [
+        (batch.source_id, entry, is_new)
+        for batch in batches
+        for entries, is_new in ((batch.entries, True), (batch.held, False))
+        for entry in entries
+        if entry.published_at >= since
+    ]
+    if not reports:
+        return {}
+    vectors = np.asarray(
+        embed_article_texts(embedder, [(entry.title, entry.snippet) for _, entry, _ in reports]),
+        dtype=np.float32,
+    )
+    sources = np.array([source_id for source_id, _, _ in reports])
+    same_event = vectors @ vectors.T >= min_cosine
+    shared = {}
+    for index, (source_id, entry, is_new) in enumerate(reports):
+        others = len(set(sources[same_event[index]].tolist()) - {source_id})
+        if is_new and others:
+            shared[entry.url_canonical] = others
+    return shared
+
+
+def _deal(batches: list[FeedBatch], allowance: int, shared: dict[str, int] | None = None) -> int:
+    """Cut the batches to ``allowance`` entries and return how many were left
+    for a later run.
+
+    Up to half goes to the stories other outlets are also reporting (`shared`),
+    widest first: one newest entry from each feed is a page of stories nobody
+    else has, with nothing to compare. The rest is dealt one from each feed in
+    turn from its newest. Whichever feeds came first used to take everything: a
+    front page of one publisher, while the Hindi feeds waited days for their
+    turn.
+    """
+    shared = shared or {}
+    reported = sorted(
+        (entry for batch in batches for entry in batch.entries if entry.url_canonical in shared),
+        key=lambda entry: (shared[entry.url_canonical], entry.published_at),
+        reverse=True,
+    )
+    chosen = {entry.url_canonical for entry in reported[: allowance // 2]}
+    waiting = [
+        [entry for entry in batch.entries if entry.url_canonical not in chosen] for batch in batches
+    ]
+    left = allowance - len(chosen)
     depth = 0
     while left > 0:
-        more = [i for i, batch in enumerate(batches) if len(batch.entries) > depth]
-        if not more:
+        turn = [entries[depth] for entries in waiting if len(entries) > depth][:left]
+        if not turn:
             break
-        for index in more[:left]:
-            dealt[index] += 1
-        left -= min(left, len(more))
+        chosen.update(entry.url_canonical for entry in turn)
+        left -= len(turn)
         depth += 1
-    for batch, kept in zip(batches, dealt, strict=True):
-        batch.deferred = len(batch.entries) - kept
-        batch.entries = batch.entries[:kept]
+    for batch in batches:
+        kept = [entry for entry in batch.entries if entry.url_canonical in chosen]
+        batch.deferred = len(batch.entries) - len(kept)
+        batch.entries = kept
     return sum(batch.deferred for batch in batches)
 
 

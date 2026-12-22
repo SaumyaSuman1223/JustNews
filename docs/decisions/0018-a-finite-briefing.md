@@ -30,6 +30,9 @@ briefing's stories.
   displaced a sunk warship.) It is the same for everyone who reads the same
   languages.
 - **Only the reader's languages are quoted.** Others are counted.
+- **A story needs something to compare, or three outlets.** Added the day this
+  went live: the first live briefing led with a sponsorship deal one English and
+  one Danish outlet had reported, with nothing beside it.
 - **Wire copy counts once.** Identical headlines are one headline.
 - **Fewer than three stories is not a briefing**: the page opens on the feed.
 - **Headlines link to the outlet that wrote them.** The story's own headline
@@ -51,6 +54,7 @@ briefing's stories.
   shown side by side at the top of the page, so the same-event threshold matters
   more than it did.
 - A language with few outlets gets no briefing until more of its feeds arrive.
+  Which stories ingestion keeps matters as much as how many (ADR 0019).
 
 ## Alternatives rejected
 
