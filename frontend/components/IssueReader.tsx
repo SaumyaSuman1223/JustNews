@@ -9,53 +9,22 @@ import {
   useSyncExternalStore,
   useTransition,
 } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { PointerEvent as ReactPointerEvent, ReactNode } from "react";
 
 import { IssuePaper } from "@/components/IssuePaper";
 import { ReaderUtility } from "@/components/ReaderUtility";
 import type { Issue, IssueEdition, IssuePageContent } from "@/lib/api";
+import { FIT_QUERY, fitSheet } from "@/lib/fitSheet";
 import { t, type LocaleCode } from "@/lib/i18n";
+import { useHydrated } from "@/lib/useHydrated";
 
 /** A deliberate swipe, not a graze - a common mobile-gallery convention, and
  * short enough to feel responsive without firing on an incidental touch. */
 const SWIPE_THRESHOLD_PX = 56;
 
-/**
- * The width every page is composed at. A page is laid out once at this
- * width and then scaled to fit the screen, the way a PDF viewer shows a
- * whole page - so the composition never depends on the window, and nothing
- * on it is ever cut off by the edge of the sheet (the fixed 3:2 box this
- * replaced clipped the deck and the rail at most window sizes).
- */
-const DESIGN_WIDTH_PX = 1240;
-/** A big screen may enlarge the page, but only so far - past this the type
- * reads as a poster rather than a paper. */
-const MAX_SCALE = 1.35;
-/** Below this width a page is not scaled at all: a phone reads one sheet at
- * full width and scrolls inside it, which is what a narrow screen is for. */
-const FIT_QUERY = "(min-width: 64rem)";
-/** Room kept clear around the sheet for its stacked edge and shadow. */
-const FIT_MARGIN_PX = 20;
-/**
- * The same measurement as the layout effect below, run inline as soon as the
- * stage has been parsed. Set the design width first, then read the height
- * the page has at that width, then scale - the order the effect reaches in
- * two passes.
- */
-const FIT_SCRIPT = `(function(){
-var stage=document.currentScript&&document.currentScript.parentElement;
-if(!stage||!window.matchMedia("${FIT_QUERY}").matches)return;
-var viewport=stage.querySelector(".aquila__viewport"),box=stage.querySelector(".aquila__fit-box"),book=stage.querySelector(".aquila__book");
-if(!viewport||!box||!book)return;
-box.style.setProperty("--fit-width","${DESIGN_WIDTH_PX}px");
-box.style.setProperty("--fit-scale","1");
-box.style.setProperty("--fit-height",book.offsetHeight+"px");
-box.setAttribute("data-fit","");
-var height=book.offsetHeight;
-var scale=Math.min((viewport.clientWidth-${FIT_MARGIN_PX * 2})/${DESIGN_WIDTH_PX},(viewport.clientHeight-${FIT_MARGIN_PX * 2})/height,${MAX_SCALE});
-box.style.setProperty("--fit-scale",String(scale));
-box.style.setProperty("--fit-height",height+"px");
-})()`;
+/** The first fit, before hydration: without it the page would paint at its
+ * natural size and jump. */
+const FIT_SCRIPT = `(${fitSheet.toString()})(document.currentScript.parentElement,${JSON.stringify(FIT_QUERY)})`;
 
 /** Matches `--dur-turn` in globals.css; the fallback that ends a turn if the
  * animation never reports back (a hidden tab does not run it). */
@@ -115,10 +84,7 @@ export function IssueReader({
   const [failed, setFailed] = useState(false);
   const [contentsOpen, setContentsOpen] = useState(false);
   const [turn, setTurn] = useState<Turn | null>(null);
-  const [fit, setFit] = useState<{ scale: number; height: number } | null>(null);
 
-  const viewportRef = useRef<HTMLDivElement>(null);
-  const bookRef = useRef<HTMLDivElement>(null);
   const turnCount = useRef(0);
 
   const isFullscreen = useSyncExternalStore(
@@ -191,46 +157,6 @@ export function IssueReader({
     const timer = window.setTimeout(() => setTurn(null), TURN_MS + 250);
     return () => window.clearTimeout(timer);
   }, [turn]);
-
-  // Scale the page to fit whatever room the screen has. Measured, not
-  // computed from the viewport, because the page's height is its content's:
-  // a front page with a long lead is taller than a section page, and it is
-  // the whole of it that has to fit.
-  useLayoutEffect(() => {
-    const viewport = viewportRef.current;
-    const book = bookRef.current;
-    if (!viewport || !book) return;
-    const query = window.matchMedia(FIT_QUERY);
-
-    function measure() {
-      if (!viewport || !book) return;
-      if (!query.matches) {
-        setFit(null);
-        return;
-      }
-      const height = book.offsetHeight;
-      const scale = Math.min(
-        (viewport.clientWidth - FIT_MARGIN_PX * 2) / DESIGN_WIDTH_PX,
-        (viewport.clientHeight - FIT_MARGIN_PX * 2) / height,
-        MAX_SCALE,
-      );
-      setFit((current) =>
-        current && Math.abs(current.scale - scale) < 0.001 && current.height === height
-          ? current
-          : { scale, height },
-      );
-    }
-
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(viewport);
-    observer.observe(book);
-    query.addEventListener("change", measure);
-    return () => {
-      observer.disconnect();
-      query.removeEventListener("change", measure);
-    };
-  }, []);
 
   // §11/§40's "swipeable Aquila pages": a horizontal drag of the finger
   // turns the page, the same way the arrow keys and buttons already do.
@@ -312,102 +238,83 @@ export function IssueReader({
     return () => window.removeEventListener("keydown", onKey);
   }, [dir, goTo, pageNo, pageCount, toggleFullscreen]);
 
-  const fitStyle: CSSProperties | undefined = fit
-    ? ({
-        "--fit-scale": fit.scale,
-        "--fit-width": `${DESIGN_WIDTH_PX}px`,
-        "--fit-height": `${fit.height}px`,
-      } as CSSProperties)
-    : undefined;
-
   const under = turn ? turn.under : page;
 
   return (
     <div className="aquila">
       <div className="aquila__stage">
-        <div className="aquila__viewport" ref={viewportRef}>
-          {/* suppressHydrationWarning: FIT_SCRIPT below sets this box's
-              attributes before React arrives, and the first measurement
-              then sets the same values through state. */}
-          <div
-            className="aquila__fit-box"
-            data-fit={fit ? "" : undefined}
-            style={fitStyle}
-            suppressHydrationWarning
-          >
-            <div className="aquila__fit">
-              <div
-                ref={bookRef}
-                className="aquila__book"
-                data-pending={pending || undefined}
-                data-turning={turn?.direction}
-                onPointerDown={onSwipeStart}
-                onPointerUp={onSwipeEnd}
-                onPointerCancel={() => {
-                  swipeStart.current = null;
-                }}
-              >
-                <div className="aquila__sheet">
-                  <IssuePaper
-                    issue={issue}
-                    page={under}
-                    locale={locale}
-                    onGoTo={turning ? undefined : goTo}
-                  />
-                </div>
+        <div
+          className="aquila__book"
+          data-pending={pending || undefined}
+          data-turning={turn?.direction}
+          onPointerDown={onSwipeStart}
+          onPointerUp={onSwipeEnd}
+          onPointerCancel={() => {
+            swipeStart.current = null;
+          }}
+        >
+          <FittedPage key={under.page_no}>
+            <IssuePaper
+              issue={issue}
+              page={under}
+              locale={locale}
+              onGoTo={turning ? undefined : goTo}
+            />
+          </FittedPage>
 
-                {turn && (
-                  <div
-                    key={turn.id}
-                    className={`aquila__leaf aquila__leaf--${turn.direction}`}
-                    // A picture of a page mid-turn, not a second copy to
-                    // read or tab through.
-                    inert
-                    onAnimationEnd={(event) => {
-                      if (event.target === event.currentTarget) setTurn(null);
-                    }}
-                  >
-                    <div className="aquila__leaf-face aquila__sheet">
-                      <IssuePaper issue={issue} page={turn.leaf} locale={locale} />
-                    </div>
-                    <div className="aquila__leaf-face aquila__leaf-back" />
-                  </div>
-                )}
+          {turn && (
+            <div
+              key={turn.id}
+              className={`aquila__leaf aquila__leaf--${turn.direction}`}
+              // A picture of a page mid-turn, not a second copy to
+              // read or tab through.
+              inert
+              onAnimationEnd={(event) => {
+                if (event.target === event.currentTarget) setTurn(null);
+              }}
+            >
+              <div className="aquila__leaf-face">
+                <FittedPage>
+                  <IssuePaper issue={issue} page={turn.leaf} locale={locale} />
+                </FittedPage>
+              </div>
+              <div className="aquila__leaf-face aquila__leaf-back" />
+            </div>
+          )}
 
-                {/* The page's own corners turn it, for a mouse: the outer
+          {/* The page's own corners turn it, for a mouse: the outer
                     corner forward, the spine corner back. They repeat the
                     buttons below, so they are hidden from assistive tech and
                     left out of the tab order - one set of controls, not two. */}
-                {pageNo > 1 && (
-                  <button
-                    type="button"
-                    className="aquila__corner aquila__corner--back"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onClick={() => goTo(pageNo - 1)}
-                  />
-                )}
-                {pageNo < pageCount && (
-                  <button
-                    type="button"
-                    className="aquila__corner aquila__corner--forward"
-                    tabIndex={-1}
-                    aria-hidden="true"
-                    onClick={() => goTo(pageNo + 1)}
-                  />
-                )}
-              </div>
-            </div>
-          </div>
+          {pageNo > 1 && (
+            <button
+              type="button"
+              className="aquila__corner aquila__corner--back"
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => goTo(pageNo - 1)}
+            />
+          )}
+          {pageNo < pageCount && (
+            <button
+              type="button"
+              className="aquila__corner aquila__corner--forward"
+              tabIndex={-1}
+              aria-hidden="true"
+              onClick={() => goTo(pageNo + 1)}
+            />
+          )}
         </div>
 
         {failed && (
-          <p className="form-error" role="alert">
+          <p className="form-error aquila__failed" role="alert">
             {t(locale, "aquila.pageFailed")}
           </p>
         )}
 
         <nav className="aquila__controls" aria-label={t(locale, "aquila.pagination")}>
+          {/* The paper's last line, said here where the page has no footer. */}
+          <p className="aquila__colophon">{t(locale, "aquila.footer")}</p>
           <button
             type="button"
             className="aquila__arrow"
@@ -448,9 +355,6 @@ export function IssueReader({
             </button>
           )}
         </nav>
-        {/* The first fit, before hydration: without it the page paints at
-            its natural size and jumps once the layout effect scales it. */}
-        <script dangerouslySetInnerHTML={{ __html: FIT_SCRIPT }} />
       </div>
 
       <ReaderUtility
@@ -462,6 +366,23 @@ export function IssueReader({
         open={contentsOpen}
         onOpenChange={setContentsOpen}
       />
+    </div>
+  );
+}
+
+/** One sheet of paper, filling the window (lib/fitSheet.ts). */
+function FittedPage({ children }: { children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const hydrated = useHydrated();
+  useLayoutEffect(() => (box.current ? fitSheet(box.current, FIT_QUERY) : undefined), []);
+  return (
+    <div className="aquila__page" ref={box}>
+      {/* suppressHydrationWarning: the script below has set this one's size
+          by the time React arrives. */}
+      <div className="aquila__sheet" suppressHydrationWarning>
+        {children}
+      </div>
+      {!hydrated && <script dangerouslySetInnerHTML={{ __html: FIT_SCRIPT }} />}
     </div>
   );
 }

@@ -1,4 +1,7 @@
+"use client";
+
 import Image from "next/image";
+import { useCallback, useState } from "react";
 
 /**
  * The Aquila print treatment: photographs printed in colour, through a dot
@@ -57,6 +60,8 @@ export function HalftoneDefs() {
  * `scale` sets the dot pitch: §19 asks for 2-4px on large images and 1.5-3px
  * on small ones, because a dot that does not change with the picture reads as
  * a texture laid over it rather than the picture being printed.
+ *
+ * One that will not load takes its frame with it, and the page closes up.
  */
 export function HalftoneImage({
   src,
@@ -75,10 +80,25 @@ export function HalftoneImage({
   priority?: boolean;
   scale?: "lg" | "sm";
 }) {
+  const [failed, setFailed] = useState(false);
+  // It may have failed before React was there to hear of it.
+  const check = useCallback((image: HTMLImageElement | null) => {
+    if (image?.complete && image.naturalWidth === 0) setFailed(true);
+  }, []);
+  if (failed) return null;
   return (
     <span className={`halftone halftone--${scale} ${className}`}>
       {/* Sized by the publisher's own image service - lib/imageLoader.ts. */}
-      <Image src={src} alt="" width={width} height={height} sizes={sizes} priority={priority} />
+      <Image
+        ref={check}
+        src={src}
+        alt=""
+        width={width}
+        height={height}
+        sizes={sizes}
+        priority={priority}
+        onError={() => setFailed(true)}
+      />
     </span>
   );
 }

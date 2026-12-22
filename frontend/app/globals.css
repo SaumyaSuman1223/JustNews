@@ -293,7 +293,7 @@ a {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
   }
 }
 
@@ -2788,22 +2788,6 @@ a.card__source,
   min-inline-size: 0;
 }
 
-.aquila__viewport {
-  inline-size: 100%;
-  display: grid;
-  justify-items: center;
-}
-
-.aquila__fit-box,
-.aquila__fit,
-.aquila__book {
-  inline-size: 100%;
-}
-
-.aquila__book {
-  justify-items: center;
-}
-
 /* The pages and the leaf share one grid cell, so the leaf lies exactly over
    the page it is turning off. `perspective` is what makes a rotating leaf
    read as lifting toward the reader rather than shrinking. */
@@ -2812,6 +2796,7 @@ a.card__source,
   --turn-sign: -1;
   position: relative;
   display: grid;
+  inline-size: 100%;
   perspective: 2800px;
 }
 
@@ -2819,9 +2804,16 @@ a.card__source,
   --turn-sign: 1;
 }
 
-.aquila__book > .aquila__sheet,
+.aquila__book > .aquila__page,
 .aquila__leaf {
   grid-area: 1 / 1;
+}
+
+.aquila__page {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  min-inline-size: 0;
 }
 
 .aquila__book[data-pending] {
@@ -2833,8 +2825,8 @@ a.card__source,
    makes it a newspaper is how it turns (the leaf, below), not a coffee ring. */
 .aquila__sheet {
   position: relative;
-  inline-size: min(100%, 68.75rem); /* Scaled to fit from 64rem up - see the
-     fit block below. */
+  /* From 48rem up it is as large as the window - see the fit block below. */
+  inline-size: min(100%, 68.75rem);
   /* The paper is light in both themes, so its colours are fixed here rather
      than inherited - but fixed to the *accessible* values, not the direction
      document's. Hardcoding #77736c and #a28b68 straight from the brief is
@@ -3084,8 +3076,9 @@ a.card__source,
     border-block-start: 1px solid var(--paper-hair);
   }
 
-  .paper__body:not(.paper__body--front) .paper__column:nth-child(n + 3) .halftone {
-    display: none;
+  /* An odd one out runs the full measure rather than leaving a hole. */
+  .paper__body:not(.paper__body--front) .paper__column:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 
   .paper__brief {
@@ -3156,14 +3149,6 @@ a.card__source,
     aspect-ratio: 3 / 1;
   }
 
-  /* A front-page deck is a taste of the story, three lines at most; the
-     headline is never shortened. The page is scaled to fit rather than cut
-     (see the fit block), so nothing here is sized against a clip any more. */
-  .paper__body--front .paper__deck {
-    -webkit-line-clamp: 3;
-    line-clamp: 3;
-  }
-
   /* The rail's one picture is a column-width thumbnail, not a second lead. */
   .paper__body--front .paper__column-image {
     aspect-ratio: 16 / 9;
@@ -3201,20 +3186,6 @@ a.card__source,
     padding-block-end: 0;
   }
 
-  /* Clamped, because these are pointers rather than the story. §11 calls
-     TODAY'S HIGHLIGHTS a *compact* numbered list, and in a 173px rail an
-     unclamped headline runs to four lines and the list alone eats 280px of a
-     500px page. The full headline is one click away, and the numeral plus
-     the outlet still identify it. The lead's headline is never clamped - the
-     page's main story has to be readable in full on the page. */
-  .paper__body--front .paper__brief-list a {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
-  }
-
   /* The editorial right rail (§12A): secondary stories, inside the paper.
      Stacked, not a band of equal cards - §11 asks for varied weight, so the
      first entry keeps its picture and the rest run as text. */
@@ -3242,22 +3213,8 @@ a.card__source,
     border-block-end: none;
   }
 
-  /* Only the first story in the rail carries a picture. Three pictures down a
-     240px column is a strip of stamps, and §11 explicitly asks the rail to
-     vary rather than repeat one card three times. */
-  .paper__body--front .paper__column:not(:first-child) .halftone {
-    display: none;
-  }
-
-  /* §8's lower row: further major stories, then TODAY'S HIGHLIGHTS. The
-     sheet clips rather than scrolls (`.aquila__sheet { overflow: hidden }`),
-     and the top row already spends most of the page's fixed height budget -
-     see the measured comment above - so this band is deliberately the
-     plainest thing on the page: a rule to separate it from the row above,
-     three text-only stories across, no images anywhere. That restraint is
-     also what the right rail already does past its first entry, so the page
-     is not inventing a fourth visual language, just extending the one it has.
-   */
+  /* §8's lower row: further major stories, the plainest thing on the page -
+     a rule to separate it from the row above and headlines across it. */
   .paper__body--front .paper__lower {
     /* The row gap above already separates this from the top row - its own
        padding would be a second gap doing the first one's job. */
@@ -3271,11 +3228,6 @@ a.card__source,
     gap: 0 var(--space-4);
   }
 
-  /* One line, small, no byline - the whole row measured to roughly 50px of
-     slack at 1440x900 once the lead (the page's real dominant story, and
-     correctly the tallest thing on it) took its share. A story here is a
-     pointer, not a column, which a single clamped line already says without
-     needing a rule or an image to say it again. */
   .paper__body--front .paper__lower-story {
     margin: 0;
     padding-inline-start: var(--space-4);
@@ -3285,11 +3237,6 @@ a.card__source,
     font-size: var(--type-body-s);
     font-weight: var(--weight-headline);
     line-height: 1.25;
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    line-clamp: 2;
-    overflow: hidden;
   }
 
   .paper__body--front .paper__lower-story:first-child {
@@ -3444,11 +3391,7 @@ a.card__source,
   line-height: 1.55;
   color: var(--paper-mid);
   margin: 0 0 var(--space-3);
-  max-inline-size: 42ch;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  max-inline-size: 60ch;
   font-family: var(--font-text);
 }
 
@@ -3482,12 +3425,6 @@ a.card__source,
   line-height: 1.45;
   color: var(--paper-mid);
   margin: 0 0 var(--space-2);
-  /* Two lines. A standfirst on a page is a taste of the story, not the
-     story - and an uncapped one is what pushed the page past its height. */
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
   font-family: var(--font-text);
 }
 
@@ -3839,66 +3776,487 @@ span.paper__pageref {
   margin-block-start: var(--space-6);
 }
 
-/* --- the page, fitted to the screen ---------------------------------------
+/* The paper's closing line, under a page that has no footer of its own. */
+.aquila__colophon {
+  display: none;
+}
+
+/* --- the page, as large as the window -------------------------------------
  *
- * From 64rem up the reader is the whole screen: the page is composed at one
- * fixed width (DESIGN_WIDTH_PX in IssueReader) and its natural height, then
- * scaled to fit the room there is, the way a PDF viewer shows a whole page.
- * The fixed 3:2 box this replaced clipped whatever did not fit - a deck
- * mid-sentence, the rail's second picture - at most window sizes. A scaled
- * page never loses anything to its own edge.
+ * From 48rem up the window is the page. `fitSheet` (lib/fitSheet.ts) finds
+ * the largest type at which every word fits, and lays the page out at the
+ * window's own shape; here the pictures take the height that is left, so the
+ * page ends exactly at the window's edge and nothing is ever cut. The
+ * controls are its last line.
  *
- * Below 64rem §38 still holds: one sheet at full width, scrolling inside it.
+ * Below that a page is read at full width and scrolled: a whole broadsheet on
+ * a phone would be too small to read. So would one in a window zoomed to
+ * 200%, which this width also catches.
+ *
+ * The query is FIT_QUERY's.
  */
-@media (min-width: 64rem) {
+@media (min-width: 48rem) and (min-height: 30rem) {
+  .reader {
+    --bar: 3rem;
+    block-size: 100dvh;
+    overflow: hidden;
+  }
+
   .reader__main {
-    padding: var(--space-4);
-    padding-inline: calc(var(--space-4) + var(--reader-edge));
+    padding: 0;
   }
 
   .aquila {
-    block-size: calc(100dvh - var(--space-4) * 2);
-    grid-template-rows: minmax(0, 1fr);
+    display: block;
+    block-size: 100dvh;
   }
 
   .aquila__stage {
     block-size: 100%;
-    min-block-size: 0;
+    gap: 0;
   }
 
-  /* The room the page is fitted into - everything the controls leave. */
-  .aquila__viewport {
+  .aquila__book {
     flex: 1 1 0;
     min-block-size: 0;
-    align-items: center;
+    /* Clipped, or the leaf would swing out over the controls. */
+    overflow: clip;
+    /* Far off, so a leaf the size of the window does not swell past it. */
+    perspective: 400vw;
   }
 
-  /* The box reserves the page's scaled size in layout; the page inside it
-     keeps its design size and is scaled with a transform, which is what lets
-     the composition stay fixed while the screen changes. */
-  .aquila__fit-box[data-fit] {
-    inline-size: calc(var(--fit-width) * var(--fit-scale));
-    block-size: calc(var(--fit-height) * var(--fit-scale));
+  .aquila__page,
+  .aquila__leaf,
+  .aquila__leaf-face {
+    display: block;
+    inline-size: 100%;
+    block-size: 100%;
+    min-block-size: 0;
   }
 
-  .aquila__fit-box[data-fit] .aquila__fit {
-    inline-size: var(--fit-width);
-    transform: scale(var(--fit-scale));
+  .aquila__page {
+    background: #f7f7f4;
+  }
+
+  .aquila__page > .aquila__sheet {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-start: 0;
+    inline-size: var(--sheet-width, 100%);
+    block-size: var(--sheet-height, auto);
+    transform: scale(var(--sheet-scale, 1));
     transform-origin: top left;
+    box-shadow: none;
   }
 
-  [dir="rtl"] .aquila__fit-box[data-fit] .aquila__fit {
+  [dir="rtl"] .aquila__page > .aquila__sheet {
     transform-origin: top right;
   }
 
-  .aquila__fit-box[data-fit] .aquila__sheet {
-    inline-size: var(--fit-width);
+  .paper {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    block-size: 100%;
+    --type-micro: 0.75rem;
+    /* Room for the two edge buttons, which do not scale with the page. */
+    padding: calc(1.25rem / var(--sheet-scale, 1)) calc(3.25rem / var(--sheet-scale, 1))
+      calc(1rem / var(--sheet-scale, 1));
   }
 
-  /* The edge strip is the way out on a wide screen; the line under the
-     paper would only push the fitted page off the bottom of the screen. */
+  /* The controls carry it. */
+  .paper__footer {
+    display: none;
+  }
+
+  .paper__masthead,
+  .paper__sectionhead,
+  .paper__rule {
+    flex: none;
+  }
+
+  .paper__body,
+  .paper__body--front {
+    flex: 1 1 auto;
+    grid-template-rows: minmax(min-content, 1fr) auto;
+    align-items: stretch;
+    padding-block-start: var(--space-4);
+  }
+
+  .paper__lead,
+  .paper__highlights,
+  .paper__focus,
+  .paper__column {
+    display: flex;
+    flex-direction: column;
+    min-inline-size: 0;
+  }
+
+  /* Only the pictures stretch. Their least height is what is left when the
+     words are as large as they can be. */
+  .paper__lead .paper__lead-image,
+  .paper__highlights .paper__column-image,
+  .paper__focus .paper__focus-image {
+    flex: 1 0 auto;
+    position: relative;
+    aspect-ratio: auto;
+    block-size: auto;
+  }
+
+  .paper__lead .paper__lead-image {
+    min-block-size: 11rem;
+  }
+
+  .paper__highlights .paper__column-image {
+    min-block-size: 6rem;
+  }
+
+  .paper__focus .paper__focus-image {
+    min-block-size: 5rem;
+  }
+
+  .paper .halftone img {
+    position: absolute;
+    inset: 0;
+    /* These crops are wide, and faces are in a picture's upper part. */
+    object-position: 50% 22%;
+  }
+
+  /* Fixed sizes, not fluid ones: the page is scaled as a whole, so type that
+     also grew with its width would take the height from everything else. */
+  .paper__title {
+    font-size: 4.25rem;
+  }
+
+  .paper__lead-headline {
+    font-size: 3.1rem;
+  }
+
+  .paper__body:not(.paper__body--front) .paper__lead-headline {
+    font-size: 2.6rem;
+  }
+
+  .paper__column-headline {
+    font-size: 1.35rem;
+  }
+
+  .paper__focus-headline {
+    font-size: 1.3rem;
+  }
+
+  .paper__deck {
+    margin-block-end: var(--space-2);
+  }
+
+  .aquila__sheet[data-without~="1"] .paper__column:nth-child(1) .paper__column-deck,
+  .aquila__sheet[data-without~="2"] .paper__column:nth-child(2) .paper__column-deck,
+  .aquila__sheet[data-without~="3"] .paper__column:nth-child(3) .paper__column-deck,
+  .aquila__sheet[data-without~="4"] .paper__column:nth-child(4) .paper__column-deck,
+  .aquila__sheet[data-without~="5"] .paper__column:nth-child(5) .paper__column-deck,
+  .aquila__sheet[data-without~="6"] .paper__column:nth-child(6) .paper__column-deck {
+    display: none;
+  }
+
+  .paper__sectionhead {
+    padding-block-end: var(--space-2);
+  }
+
+  .paper__sectionhead h2 {
+    font-size: 1.9rem;
+    line-height: 1.1;
+  }
+
+  /* A short window spends less of itself on the nameplate. */
+  @media (max-height: 46rem) {
+    .paper__title {
+      font-size: 3.25rem;
+    }
+  }
+
+  .paper__columns,
+  .paper__brief-list {
+    flex: 1 1 auto;
+  }
+
+  /* With no picture to take the slack, the stories spread to fill it. */
+  .paper__body--front .paper__columns {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .paper__body--front .paper__column:has(.halftone) {
+    flex: 1 1 auto;
+  }
+
+  .paper__body--front .paper__highlights {
+    padding-inline-end: 0;
+    border-inline-end: none;
+  }
+
+  .paper__focus .paper__byline + .paper__label {
+    margin-block-start: var(--space-4);
+  }
+
+  .paper__body--front .paper__brief-list {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+
+  .paper__body--front .paper__brief-list li {
+    flex: 1 1 auto;
+    align-content: start;
+    padding-block: var(--space-2);
+    border-block-start: 1px solid var(--paper-hair);
+    font-size: var(--type-body-m);
+  }
+
+  .paper__focus:has(.halftone) .paper__brief-list,
+  .paper__focus:has(.halftone) .paper__brief-list li {
+    flex-grow: 0;
+  }
+
+  .paper__body--front .paper__lower-story {
+    font-size: 1.05rem;
+  }
+
+  .paper__body:not(.paper__body--front) {
+    grid-template-rows: minmax(min-content, 1fr);
+  }
+
+  /* The top row is two lines, its pictures and their words, so both line up
+     across it whatever each headline runs to. The pictures' line is the one
+     that stretches. */
+  .paper__body:not(.paper__body--front) .paper__columns {
+    grid-template-columns: repeat(6, 1fr);
+    grid-template-rows: 1fr auto;
+    grid-auto-rows: auto;
+    align-items: stretch;
+  }
+
+  .paper__body:not(.paper__body--front) .paper__columns:not(:has(.halftone)) {
+    grid-template-rows: auto;
+    align-content: space-between;
+  }
+
+  .paper__body:not(.paper__body--front) .paper__column {
+    grid-column: span 3;
+  }
+
+  .paper__body:not(.paper__body--front) .paper__column:nth-child(-n + 2) {
+    grid-row: 1 / span 2;
+    padding-block-start: 0;
+    border-block-start: none;
+  }
+
+  .paper__body:not(.paper__body--front) .paper__column:nth-child(-n + 2):has(.halftone) {
+    display: grid;
+    grid-template-rows: subgrid;
+    row-gap: 0;
+  }
+
+  .paper__body:not(.paper__body--front) .paper__column:nth-child(n + 3) .halftone {
+    display: none;
+  }
+
+  /* A wide window: three across the top, where that leaves no hole below. */
+  @media (min-aspect-ratio: 17/10) {
+    .paper__body:not(.paper__body--front):not(:has(.paper__brief)) {
+      grid-template-columns: 4fr 8fr;
+    }
+
+    .paper__body:not(.paper__body--front)
+      .paper__columns:is([data-stories="3"], [data-stories="5"])
+      > :nth-child(-n + 3) {
+      grid-column: span 2;
+      grid-row: 1 / span 2;
+      padding-block-start: 0;
+      border-block-start: none;
+    }
+
+    .paper__body:not(.paper__body--front)
+      .paper__columns:is([data-stories="3"], [data-stories="5"])
+      > :nth-child(3):has(.halftone) {
+      display: grid;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+    }
+
+    .paper__body:not(.paper__body--front)
+      .paper__columns:is([data-stories="3"], [data-stories="5"])
+      > :nth-child(3)
+      .halftone {
+      display: block;
+    }
+
+    .paper__body:not(.paper__body--front) .paper__columns[data-stories="5"] > :nth-child(5) {
+      grid-column: span 3;
+    }
+  }
+
+  .paper__masthead {
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: var(--space-6);
+  }
+
+  .paper__masthead-side {
+    justify-self: start;
+    text-align: start;
+  }
+
+  .paper__masthead-side--end {
+    justify-self: end;
+    text-align: end;
+  }
+
+  /* A tall window: the rails need more of the width to hold a word. */
+  @media (max-aspect-ratio: 1/1) {
+    .paper__body--front:has(.paper__focus) {
+      grid-template-columns: 21fr 51fr 28fr;
+    }
+  }
+
+  /* A wide, short one: the lead's picture stands beside its headline. Above
+     it, it would be a strip too thin to hold a face. */
+  @media (min-aspect-ratio: 19/10) {
+    .paper__body--front .paper__lead:has(.halftone) {
+      display: grid;
+      grid-template-columns: 57fr 43fr;
+      gap: var(--space-4);
+    }
+
+    .paper__body--front .paper__lead .paper__lead-image {
+      margin: 0;
+    }
+
+    .paper__body--front .paper__lead:has(.halftone) .paper__lead-headline {
+      font-size: 3.05rem;
+    }
+  }
+
+  .aquila__controls {
+    flex: none;
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr auto auto auto 1fr auto;
+    inline-size: 100%;
+    block-size: var(--bar);
+    min-block-size: 0;
+    padding-inline: 3.25rem;
+    background: #f7f7f4;
+    color: #12131c;
+    --border: transparent;
+    --text-mid: #33354a;
+    --mark: #c4105c;
+  }
+
+  .aquila__controls::before {
+    content: "";
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline: 3.25rem;
+    block-size: 1px;
+    background: #a3a5b3;
+  }
+
+  .aquila__controls > * {
+    grid-row: 1;
+  }
+
+  .aquila__colophon {
+    display: block;
+    white-space: nowrap;
+    overflow: hidden;
+    grid-column: 1;
+    margin: 0;
+    font-size: var(--type-micro);
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #5c5f72;
+  }
+
+  @media (max-width: 62rem) {
+    .aquila__colophon {
+      visibility: hidden;
+    }
+  }
+
+  .aquila__controls .aquila__contents-toggle {
+    justify-self: end;
+    margin: 0;
+    padding-inline: var(--space-3);
+  }
+
+  .aquila__failed {
+    position: absolute;
+    inset-block-end: calc(var(--bar) + var(--space-4));
+    z-index: 4;
+    margin: 0;
+    padding: var(--space-2) var(--space-4);
+    background: #14151d;
+  }
+
+  /* On paper now, not on the dark ground. */
+  .reader:has(.aquila__page) .reader-nav__toggle,
+  .reader:has(.aquila__page) .reader-utility__toggle {
+    color: #5c5f72;
+  }
+
+  .reader:has(.aquila__page) .reader-nav__toggle:hover,
+  .reader:has(.aquila__page) .reader-utility__toggle:hover {
+    color: #12131c;
+  }
+
+  .reader[data-open] .reader-nav__toggle {
+    color: var(--text);
+  }
+
   .aquila__note {
     display: none;
+  }
+
+  /* The edition on its way fills the window too. */
+  .aquila__sheet--loading {
+    inline-size: 100%;
+    block-size: 100%;
+    box-shadow: none;
+  }
+}
+
+/* A phone: the page is as wide as the screen, and scrolls. */
+@media not all and (min-width: 48rem) and (min-height: 30rem) {
+  /* The closed panels wait just outside it. */
+  .reader {
+    position: relative;
+    overflow-x: clip;
+  }
+
+  .reader__main {
+    padding: 0 0 var(--space-8);
+  }
+
+  .aquila__sheet {
+    inline-size: 100%;
+    box-shadow: none;
+  }
+
+  /* At the top of the page rather than following it down over the words;
+     open, their panels still cover the screen. */
+  .reader-nav:not([data-open]),
+  .reader-utility:not([data-open]) {
+    position: absolute;
+    block-size: 100dvh;
+  }
+
+  .reader:has(.aquila__page) .reader-nav:not([data-open]) .reader-nav__toggle,
+  .reader:has(.aquila__page) .reader-utility:not([data-open]) .reader-utility__toggle {
+    color: #5c5f72;
+  }
+
+  .aquila__note {
+    padding-inline: var(--space-6);
   }
 }
 
@@ -3941,7 +4299,7 @@ span.paper__pageref {
 }
 
 /* Both pages are the same size of paper, whichever carries more stories. */
-.aquila__leaf > .aquila__sheet {
+.aquila__leaf-face > .aquila__page {
   block-size: 100%;
 }
 
@@ -4003,7 +4361,7 @@ span.paper__pageref {
 }
 
 /* The page underneath sits in the leaf's shadow until it has passed over. */
-.aquila__book[data-turning] > .aquila__sheet::after {
+.aquila__book[data-turning] > .aquila__page::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -4013,11 +4371,11 @@ span.paper__pageref {
   animation: aquila-under-shade var(--dur-turn) ease-out both;
 }
 
-[dir="rtl"] .aquila__book[data-turning] > .aquila__sheet::after {
+[dir="rtl"] .aquila__book[data-turning] > .aquila__page::after {
   background: linear-gradient(to left, rgba(12, 13, 28, 0.3), rgba(12, 13, 28, 0) 55%);
 }
 
-.aquila__book[data-turning="back"] > .aquila__sheet::after {
+.aquila__book[data-turning="back"] > .aquila__page::after {
   animation-direction: reverse;
 }
 
@@ -4073,23 +4431,23 @@ span.paper__pageref {
   }
 
   /* Upper-left half is the underside of the lifted corner, the other half is
-     the ground showing through where the paper used to be. */
+     the next page showing where it used to be. */
   .aquila__corner--forward::before {
     inset-inline-end: 0;
-    background: linear-gradient(135deg, #dededa 0 50%, var(--charcoal) 50%);
+    background: linear-gradient(135deg, #dededa 0 50%, #efefea 50%);
   }
 
   .aquila__corner--back::before {
     inset-inline-start: 0;
-    background: linear-gradient(225deg, #dededa 0 50%, var(--charcoal) 50%);
+    background: linear-gradient(225deg, #dededa 0 50%, #efefea 50%);
   }
 
   [dir="rtl"] .aquila__corner--forward::before {
-    background: linear-gradient(225deg, #dededa 0 50%, var(--charcoal) 50%);
+    background: linear-gradient(225deg, #dededa 0 50%, #efefea 50%);
   }
 
   [dir="rtl"] .aquila__corner--back::before {
-    background: linear-gradient(135deg, #dededa 0 50%, var(--charcoal) 50%);
+    background: linear-gradient(135deg, #dededa 0 50%, #efefea 50%);
   }
 
   .aquila__corner:hover::before {
@@ -4106,7 +4464,7 @@ span.paper__pageref {
    turn under this preference at all; this is the belt to that.) */
 @media (prefers-reduced-motion: reduce) {
   .aquila__leaf,
-  .aquila__book[data-turning] > .aquila__sheet::after {
+  .aquila__book[data-turning] > .aquila__page::after {
     display: none;
   }
 
@@ -7121,6 +7479,7 @@ html[data-topbar-hidden] .topbar {
   .paper__byline,
   .paper__pageref,
   .paper__footer,
+  .aquila__colophon,
   .aquila__folio,
   .aquila__contents-toggle,
   .aquila-teaser__edition
