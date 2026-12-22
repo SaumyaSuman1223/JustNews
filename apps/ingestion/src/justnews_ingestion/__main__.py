@@ -114,6 +114,12 @@ async def _cmd_prune(_: argparse.Namespace) -> int:
     return 0
 
 
+async def _cmd_reclaim(_: argparse.Namespace) -> int:
+    result = await retention.reclaim(get_settings())
+    _print(result | {"free_tier_fraction": round(result["database_bytes"] / FREE_TIER_BYTES, 3)})
+    return 0
+
+
 async def _cmd_compose_aquila(args: argparse.Namespace) -> int:
     """Publish one edition of The Aquila Tribune, per locale.
 
@@ -317,6 +323,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
 
     sub.add_parser("prune", help="apply the retention window and report database size")
+    sub.add_parser("reclaim", help="after a large prune: rebuild the article indexes at their size")
     sub.add_parser(
         "markets", help="record market quotes and the companies in the last day's headlines"
     )
@@ -349,6 +356,7 @@ _COMMANDS = {
     "reclassify": _cmd_reclassify,
     "retire-languages": _cmd_retire_languages,
     "prune": _cmd_prune,
+    "reclaim": _cmd_reclaim,
     "markets": _cmd_markets,
     "compose-aquila": _cmd_compose_aquila,
     "repair-edition-times": _cmd_repair_edition_times,
