@@ -252,6 +252,47 @@ async def add_comment(
     return comment
 
 
+async def erase_comments(session: AsyncSession, author_id: UUID) -> None:
+    """Empties everything one person wrote, whatever its status. The rows
+    stay, so the replies other people wrote under them still make sense."""
+    await session.execute(
+        update(Comment)
+        .where(Comment.author_id == author_id, Comment.status != "deleted")
+        .values(status="deleted", held_for=None, body="")
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def comments_by(session: AsyncSession, author_id: UUID, *, limit: int) -> list[Comment]:
+    result = await session.scalars(
+        select(Comment)
+        .where(Comment.author_id == author_id)
+        .order_by(Comment.id.desc())
+        .limit(limit)
+    )
+    return list(result.all())
+
+
+async def likes_by(session: AsyncSession, user_id: UUID, *, limit: int) -> list[CommentLike]:
+    result = await session.scalars(
+        select(CommentLike)
+        .where(CommentLike.user_id == user_id)
+        .order_by(CommentLike.comment_id.desc())
+        .limit(limit)
+    )
+    return list(result.all())
+
+
+async def reports_by(session: AsyncSession, user_id: UUID, *, limit: int) -> list[CommentReport]:
+    result = await session.scalars(
+        select(CommentReport)
+        .where(CommentReport.user_id == user_id)
+        .order_by(CommentReport.id.desc())
+        .limit(limit)
+    )
+    return list(result.all())
+
+
 async def add_like(session: AsyncSession, comment_id: int, user_id: UUID) -> None:
     await session.execute(
         pg_insert(CommentLike)

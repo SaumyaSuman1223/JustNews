@@ -2111,6 +2111,42 @@
       },
       "MeExportOut": {
         "properties": {
+          "comment_author": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Comment Author"
+          },
+          "comment_likes": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comment Likes",
+            "type": "array"
+          },
+          "comment_reports": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comment Reports",
+            "type": "array"
+          },
+          "comments": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Comments",
+            "type": "array"
+          },
           "follows": {
             "items": {
               "additionalProperties": true,
@@ -2163,7 +2199,11 @@
           "follows",
           "source_follows",
           "story_follows",
-          "history"
+          "history",
+          "comment_author",
+          "comments",
+          "comment_likes",
+          "comment_reports"
         ],
         "title": "MeExportOut",
         "type": "object"

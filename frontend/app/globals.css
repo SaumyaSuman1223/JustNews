@@ -958,7 +958,8 @@ a.card__source:focus-visible {
   margin: 0 0 var(--space-2);
 }
 
-.how__section p {
+.how__section p,
+.how__section li {
   margin: 0;
   max-inline-size: var(--measure);
   line-height: 1.7;

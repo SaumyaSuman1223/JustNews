@@ -277,6 +277,9 @@ export function CommentSection({
               )}
             </>
           )}
+          <p className="comments__quiet comments__as">
+            <Link href={`/${locale}/comment-rules`}>{t(locale, "rules.heading")}</Link>
+          </p>
           <p className="comment__notice" role="status">
             {posted && t(locale, posted)}
           </p>

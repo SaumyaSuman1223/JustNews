@@ -21,6 +21,8 @@ const ROUTES = [
   "/en/login",
   "/en/privacy",
   "/hi/privacy",
+  "/en/comment-rules",
+  "/hi/comment-rules",
 ];
 
 for (const route of ROUTES) {

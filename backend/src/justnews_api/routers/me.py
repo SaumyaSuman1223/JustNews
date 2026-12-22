@@ -69,6 +69,10 @@ class MeExportOut(BaseModel):
     source_follows: list[dict[str, Any]]
     story_follows: list[dict[str, Any]]
     history: list[dict[str, Any]]
+    comment_author: dict[str, Any] | None
+    comments: list[dict[str, Any]]
+    comment_likes: list[dict[str, Any]]
+    comment_reports: list[dict[str, Any]]
 
 
 @router.get("/me/export", response_model=MeExportOut)
@@ -84,6 +88,10 @@ async def export_me(
         source_follows=export.source_follows,
         story_follows=export.story_follows,
         history=export.history,
+        comment_author=export.comment_author,
+        comments=export.comments,
+        comment_likes=export.comment_likes,
+        comment_reports=export.comment_reports,
     )
 
 

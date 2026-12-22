@@ -2455,6 +2455,22 @@ export interface components {
         };
         /** MeExportOut */
         MeExportOut: {
+            /** Comment Author */
+            comment_author: {
+                [key: string]: unknown;
+            } | null;
+            /** Comment Likes */
+            comment_likes: {
+                [key: string]: unknown;
+            }[];
+            /** Comment Reports */
+            comment_reports: {
+                [key: string]: unknown;
+            }[];
+            /** Comments */
+            comments: {
+                [key: string]: unknown;
+            }[];
             /** Follows */
             follows: {
                 [key: string]: unknown;

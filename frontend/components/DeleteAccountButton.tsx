@@ -11,10 +11,17 @@ export function DeleteAccountButton({ locale }: { locale: LocaleCode }) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
 
   async function handleDelete() {
     setPending(true);
-    await deleteAccountAction();
+    setFailed(false);
+    // Signing out after a failure would look exactly like success.
+    if (!(await deleteAccountAction().catch(() => false))) {
+      setPending(false);
+      setFailed(true);
+      return;
+    }
     const supabase = createBrowserSupabaseClient();
     await supabase.auth.signOut();
     router.push(`/${locale}`);
@@ -36,6 +43,11 @@ export function DeleteAccountButton({ locale }: { locale: LocaleCode }) {
   return (
     <div className="notice" role="alertdialog">
       <p style={{ marginBlockStart: 0 }}>{t(locale, "account.delete.warning")}</p>
+      {failed && (
+        <p className="form-error" role="alert">
+          {t(locale, "account.delete.failed")}
+        </p>
+      )}
       <div style={{ display: "flex", gap: "0.5rem" }}>
         <button
           type="button"

@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
 from justnews_api.services import comment_moderation
 from justnews_api.services import comments as service
+from justnews_api.services import users as users_service
 from justnews_api.services.comment_words import has_listed_word
 from justnews_api.services.comments import name_key, validate_name
 from justnews_core.db import set_current_user, set_job
@@ -559,3 +560,10 @@ class TestAccessRules:
         assert [author.user_id for author in blocked] == [writer]
         await restricted.rollback()
         assert await _status(session, comment_id) == ("removed", None)
+
+        # Deleting an account empties what the database hides from others too.
+        await set_current_user(restricted, str(writer))
+        await users_service.delete_account(restricted, writer)
+        await restricted.commit()
+        left = await session.execute(select(Comment.body, Comment.status).distinct())
+        assert left.all() == [("", "deleted")]

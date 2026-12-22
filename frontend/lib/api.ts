@@ -704,11 +704,16 @@ export async function getReadingProfile(
   auth: AuthContext,
   language: string,
 ): Promise<ReadingProfile | null> {
-  const { data } = await authedClient(auth).GET("/v1/me/reading-profile", {
-    params: { query: { language } },
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  return data ?? null;
+  try {
+    const { data } = await authedClient(auth).GET("/v1/me/reading-profile", {
+      params: { query: { language } },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return data ?? null;
+  } catch {
+    // Unreachable or too slow: Settings leaves this part out.
+    return null;
+  }
 }
 
 export async function updateMe(
@@ -730,10 +735,14 @@ export async function exportMe(auth: AuthContext): Promise<MeExport | null> {
 }
 
 export async function deleteMe(auth: AuthContext): Promise<boolean> {
-  const { error } = await authedClient(auth).DELETE("/v1/me", {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  return !error;
+  try {
+    const { error } = await authedClient(auth).DELETE("/v1/me", {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return !error;
+  } catch {
+    return false;
+  }
 }
 
 export async function getSaves(auth: AuthContext, cursor?: string): Promise<Degradable<SavePage>> {
