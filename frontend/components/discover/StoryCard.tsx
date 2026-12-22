@@ -2,11 +2,19 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
+} from "react";
 
 import { OutletIcon, originOf } from "@/components/discover/OutletIcon";
 import { CommentIcon, ExternalIcon, HeartIcon, MoreIcon, ShareIcon } from "@/components/icons";
 import type { Article } from "@/lib/api";
+import type { CommentTarget } from "@/lib/comments";
+import { conversationFor, openPanel } from "@/lib/commentsPanel";
 import type { DiscoverItem } from "@/lib/discoverView";
 import {
   formatRelativeTime,
@@ -278,19 +286,46 @@ function SourcesLine({ article, locale }: { article: Article; locale: LocaleCode
  * would otherwise never lead here. Nothing while comments are off.
  */
 function CommentsLink({ article, locale }: { article: Article; locale: LocaleCode }) {
-  const count = article.comment_count;
-  if (count === null || count === undefined) return null;
+  // As the panel last saw it, once it has been opened.
+  const [seen, setSeen] = useState<number | null>(null);
+  const hover = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  if (article.comment_count === null || article.comment_count === undefined) return null;
+  const count = seen ?? article.comment_count;
   // The page whose comments the number counts.
-  const page =
-    article.story_cluster_id !== null ? `story/${article.story_cluster_id}` : `a/${article.id}`;
+  const target: CommentTarget =
+    article.story_cluster_id !== null
+      ? { kind: "story", id: article.story_cluster_id }
+      : { kind: "article", id: article.id };
+  const href = `/${locale}/${target.kind === "story" ? "story" : "a"}/${target.id}`;
+
+  // In place on a plain click; a new tab, or a page without scripts, still
+  // follows the link.
+  function open(event: MouseEvent<HTMLAnchorElement>) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    const request = { target, postTo: article.id, title: article.title, href, onTotal: setSeen };
+    if (openPanel(request)) event.preventDefault();
+  }
+
+  // Fetched as the pointer settles on it, so it is there when it is clicked.
+  function warm(event: ReactPointerEvent) {
+    hover.current = setTimeout(
+      () => conversationFor(target),
+      event.pointerType === "mouse" ? 70 : 0,
+    );
+  }
   const label =
     count > 0 ? tPlural(locale, "comments.count", count) : t(locale, "comments.heading");
   return (
     <Link
       className="story__action story__comments"
-      href={`/${locale}/${page}#comments`}
+      href={`${href}#comments`}
+      prefetch={false}
       aria-label={label}
+      aria-haspopup="dialog"
       title={label}
+      onClick={open}
+      onPointerEnter={warm}
+      onPointerLeave={() => clearTimeout(hover.current)}
     >
       <CommentIcon />
       {count > 0 && <span>{new Intl.NumberFormat(locale).format(count)}</span>}

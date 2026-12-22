@@ -621,7 +621,8 @@ a.card__source:focus-visible {
 
 /* --- comments ------------------------------------------------------------
    Readers talking, set quieter than the news above: the reading measure,
-   small names, and hairlines between threads rather than boxes. */
+   small names, no boxes and no rules between them. The same on an article,
+   a story, and in the panel a card opens. */
 .comments {
   max-inline-size: var(--measure);
   margin-block: var(--space-12);
@@ -635,11 +636,13 @@ a.card__source:focus-visible {
 
 .comments__head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2) var(--space-4);
+  align-items: center;
+  gap: var(--space-6);
   margin-block-end: var(--space-4);
+}
+
+.comments__head:empty {
+  display: none;
 }
 
 .comments__head h2 {
@@ -649,31 +652,9 @@ a.card__source:focus-visible {
   margin: 0;
 }
 
-.comments__total {
-  color: var(--text-muted);
-  font-weight: 400;
-}
-
-.comments__sort,
-.comment__actions,
-.comment-form__buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-}
-
-.comment__actions,
-.comments__sort {
-  column-gap: var(--space-4);
-}
-
-.comment__actions[hidden] {
-  display: none;
-}
-
 .comments__quiet,
+.comments__empty,
 .comment__gone,
-.comment__status,
 .comment__answering,
 .comment-form__hint {
   color: var(--text-muted);
@@ -681,18 +662,9 @@ a.card__source:focus-visible {
   margin: 0;
 }
 
-.comments__quiet a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-
-.comment__more {
-  padding-inline-start: var(--space-6);
-}
-
-.comments__as {
-  margin-block-start: var(--space-3);
+.comments__empty {
+  padding-block: var(--space-6);
+  text-align: center;
 }
 
 .comments__list,
@@ -703,21 +675,106 @@ a.card__source:focus-visible {
 }
 
 .comments__list {
-  margin-block: var(--space-6);
+  margin-block: var(--space-6) var(--space-4);
 }
 
-.comments__list > .comment {
-  border-block-start: 1px solid var(--border);
-  padding-block: var(--space-4);
+/* Focus comes here when a comment is sent; the comment itself shows it. */
+.comments__list:focus {
+  outline: none;
 }
 
-.comment__replies {
-  margin-block-start: var(--space-3);
-  padding-inline-start: var(--space-6);
+.comments__list[aria-busy="true"] {
+  opacity: 0.6;
 }
 
-.comment__replies > .comment {
-  padding-block: var(--space-3);
+.comments__more {
+  inline-size: 100%;
+}
+
+.comments__others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-4);
+  margin: 0;
+}
+
+/* The initial, on one of seven quiet grounds, each at least 4.5:1 under
+   white. None is the brand's pink: these are readers, not JustNews. */
+.avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: 50%;
+  background: var(--surface-sub);
+  color: #ffffff;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1;
+  user-select: none;
+}
+
+.comment__replies .avatar,
+.comment .comment-form .avatar {
+  inline-size: 1.6rem;
+  block-size: 1.6rem;
+  font-size: 0.75rem;
+}
+
+.avatar--0 {
+  background: #2f5d8a;
+}
+
+.avatar--1 {
+  background: #1d7048;
+}
+
+.avatar--2 {
+  background: #74489a;
+}
+
+.avatar--3 {
+  background: #85590f;
+}
+
+.avatar--4 {
+  background: #98482b;
+}
+
+.avatar--5 {
+  background: #226c72;
+}
+
+.avatar--6 {
+  background: #505a72;
+}
+
+.comment {
+  position: relative;
+  display: flex;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+}
+
+.comment__main {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.comment--new {
+  animation: comment-in var(--dur-standard) var(--ease);
+}
+
+@keyframes comment-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+.comment[data-sending] .comment__body {
+  color: var(--text-mid);
 }
 
 .comment__meta {
@@ -727,60 +784,139 @@ a.card__source:focus-visible {
   gap: 0 var(--space-2);
   color: var(--text-muted);
   font-size: var(--type-meta);
-  margin: 0 0 var(--space-1);
+  /* Clear of the menu in the corner. */
+  padding-inline-end: 2.25rem;
+  margin: 0 0 2px;
 }
 
 .comment__author {
   color: var(--text);
-  font-size: var(--type-body-s);
+  font-size: 0.82rem;
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
+.comment__gone {
+  padding-block: var(--space-2);
+}
+
 .comment__status {
   color: var(--text-mid);
+  font-size: var(--type-meta);
   font-weight: 600;
-  margin-block-end: var(--space-1);
+  margin: var(--space-1) 0 0;
 }
 
 .comment__body {
-  font-size: var(--type-body-l);
-  line-height: 1.55;
+  font-size: var(--type-body-m);
+  line-height: 1.5;
   margin: 0;
   overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 
-.comment__action {
+.comment__body[data-folded] {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+}
+
+.comment__fold,
+.comment__toggle,
+.comment__action,
+.comment-form__cancel,
+.comment-form__hint button {
   display: inline-flex;
   align-items: center;
-  gap: var(--space-1);
+  gap: 0.35rem;
   min-block-size: 2rem;
   padding: 0;
-  border: none;
+  border: 0;
   background: none;
-  color: var(--text-muted);
+  color: var(--text-mid);
   font: inherit;
-  font-size: var(--type-body-s);
+  font-size: 0.82rem;
+  font-weight: 600;
   text-decoration: none;
   cursor: pointer;
 }
 
-.comment__action:hover,
-.comment__action[aria-pressed="true"] {
+.comment__fold:hover,
+.comment__toggle:hover,
+.comment-form__cancel:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.comment__actions,
+.comment__failed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-3);
+}
+
+/* The thumb's own space starts left of the text, so the drawing lines up. */
+.comment__actions {
+  margin-inline-start: -0.45rem;
+}
+
+.comment__actions[hidden] {
+  display: none;
+}
+
+.comment__failed .form-error {
+  margin: 0;
+}
+
+.comment__action {
+  min-inline-size: 2rem;
+  padding-inline: 0.45rem;
+  border-radius: 6px;
+  transition: background-color var(--dur-micro) var(--ease);
+}
+
+.comment__action:hover {
+  background: var(--surface-sub);
   color: var(--text);
 }
 
-.comment__action[aria-pressed="true"] {
-  font-weight: 600;
-  text-decoration: underline;
-  text-decoration-color: var(--accent);
-  text-decoration-thickness: 2px;
-  text-underline-offset: 0.3em;
+.comment__like {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
 }
 
-.comment .comment__toggle {
-  font-size: var(--type-body-s);
+.comment__like svg {
+  transition: transform var(--dur-micro) var(--ease);
+}
+
+.comment__like:active svg {
+  transform: scale(0.85);
+}
+
+.comment__like[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.comment__like[aria-pressed="true"] svg {
+  animation: comment-liked var(--dur-standard) var(--ease);
+}
+
+@keyframes comment-liked {
+  40% {
+    transform: scale(1.25) rotate(-8deg);
+  }
+}
+
+.comment__toggle svg {
+  transition: transform var(--dur-micro) var(--ease);
+}
+
+.comment__toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
 }
 
 .comment__notice {
@@ -789,33 +925,209 @@ a.card__source:focus-visible {
   margin: 0;
 }
 
-.comment__notice:not(:empty) {
-  margin-block: var(--space-2);
+/* The menu button in a comment's corner, and the one that sets the order. */
+.comment-menu {
+  position: relative;
 }
 
-.comments__others {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-1) var(--space-4);
+.comment__menu {
+  position: absolute;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0;
+}
+
+.comment-menu__button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-inline-size: 2rem;
+  min-block-size: 2rem;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
   font-size: var(--type-body-s);
-  margin-block: var(--space-3) 0;
+  font-weight: 600;
+  cursor: pointer;
 }
 
-.comment-form .field {
-  margin-block-end: var(--space-3);
+.comments__sort .comment-menu__button {
+  padding-inline: var(--space-2);
+  color: var(--text-mid);
 }
 
-.comment-form .field textarea {
-  min-block-size: 5rem;
+.comment-menu__button:hover,
+.comment-menu__button[aria-expanded="true"] {
+  background: var(--surface-sub);
+  color: var(--text);
+}
+
+.comment-menu__list {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline-end: 0;
+  z-index: 5;
+  display: grid;
+  min-inline-size: 9rem;
+  padding: var(--space-1);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 16px 40px -12px rgba(0, 0, 0, 0.3);
+  animation: pop-in var(--dur-micro) var(--ease);
+}
+
+.comments__sort .comment-menu__list {
+  inset-inline: 0 auto;
+}
+
+.comment-menu__list button {
+  min-block-size: 2.25rem;
+  padding: 0 0.7rem;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-mid);
+  font: inherit;
+  font-size: var(--type-body-s);
+  text-align: start;
+  cursor: pointer;
+}
+
+.comment-menu__list button:hover,
+.comment-menu__list button:focus-visible,
+.comment-menu__list button[aria-pressed="true"] {
+  background: var(--surface-sub);
+  color: var(--text);
+}
+
+.comment-menu__list button[aria-pressed="true"] {
+  font-weight: 600;
+}
+
+/* A line to write on, not a box to fill in. */
+.comment-form {
+  display: flex;
+  gap: var(--space-3);
 }
 
 .comment .comment-form,
 .comment__ask {
-  margin-block: var(--space-3);
+  margin-block: var(--space-2);
+}
+
+.comment-form__main {
+  flex: 1;
+  min-inline-size: 0;
+}
+
+.comment-form__field {
+  display: block;
+  flex: 1;
+  inline-size: 100%;
+  min-block-size: 2.25rem;
+  max-block-size: 40vh;
+  padding: 0.4rem 0;
+  border: 0;
+  border-block-end: 1px solid var(--border-strong);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-body-m);
+  line-height: 1.5;
+  resize: none;
+}
+
+span.comment-form__field,
+.comment-form__field::placeholder {
+  color: var(--text-muted);
+  opacity: 1;
+}
+
+.comment-form__field:focus {
+  outline: none;
+  border-block-end-color: var(--text);
+  box-shadow: 0 1px 0 var(--text);
+}
+
+.comment-form--signed-out {
+  text-decoration: none;
+}
+
+.comment-form--signed-out:hover .comment-form__field {
+  color: var(--text);
+  border-block-end-color: var(--text);
+}
+
+.comment-form__name {
+  display: grid;
+  gap: var(--space-1);
+  margin-block-end: var(--space-3);
+}
+
+.comment-form__name label {
+  font-size: 0.82rem;
+  font-weight: 600;
+}
+
+.comment-form__name input {
+  max-inline-size: 20rem;
+  padding: 0.5rem var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: var(--type-body-m);
+}
+
+.comment-form .form-error {
+  margin-block: var(--space-2) 0;
+}
+
+.comment-form__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-4);
+  padding-block-start: var(--space-2);
+  animation: comment-in var(--dur-micro) var(--ease);
+}
+
+.comment-form__foot .comment-form__hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--space-4);
+  font-size: var(--type-meta);
+}
+
+.comment-form__foot .comment-form__hint button,
+.comment-form__foot .comment-form__hint a {
+  color: var(--text-muted);
+  font-size: inherit;
+  font-weight: 400;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.comment-form__buttons {
+  display: flex;
+  gap: var(--space-4);
+  margin-inline-start: auto;
 }
 
 .comment__ask p {
   margin: 0 0 var(--space-2);
+}
+
+.comment__ask .comment-form__buttons {
+  margin: 0;
 }
 
 .comment__ask fieldset {
@@ -839,12 +1151,243 @@ a.card__source:focus-visible {
   min-block-size: 2rem;
 }
 
+/* Comments on their way, in the shape they will take. */
+.comment-skeleton__row {
+  display: grid;
+  grid-template-columns: 2.25rem 1fr;
+  gap: var(--space-2) var(--space-3);
+  padding-block: var(--space-2) var(--space-4);
+  animation: comment-wait 1.2s ease-in-out infinite alternate;
+}
+
+.comment-skeleton__row .avatar {
+  grid-row: span 2;
+}
+
+.comment-skeleton__row span:not(.avatar) {
+  block-size: 0.7rem;
+  inline-size: 7rem;
+  border-radius: 2px;
+  background: var(--surface-sub);
+}
+
+.comment-skeleton__row span:last-child {
+  inline-size: 85%;
+}
+
+@keyframes comment-wait {
+  to {
+    opacity: 0.5;
+  }
+}
+
+/* The panel: beside the page on a wide screen, a sheet on a phone. The
+   dialog is the dark area; the sheet inside it is what moves. */
+.comments-panel {
+  position: fixed;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: none;
+  max-block-size: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: rgb(0 0 0 / 0);
+  color: var(--text);
+  transition:
+    background-color var(--dur-standard) var(--ease),
+    display var(--dur-standard) allow-discrete,
+    overlay var(--dur-standard) allow-discrete;
+}
+
+.comments-panel[open] {
+  background: rgb(0 0 0 / 0.45);
+}
+
+.comments-panel::backdrop {
+  background: none;
+}
+
+.comments-panel__sheet {
+  --off: 0 100%;
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline: 0;
+  display: flex;
+  flex-direction: column;
+  block-size: 86dvh;
+  border-start-start-radius: 14px;
+  border-start-end-radius: 14px;
+  background: var(--surface);
+  translate: var(--off);
+  transition: translate 280ms var(--ease);
+}
+
+.comments-panel[open] .comments-panel__sheet {
+  translate: 0 0;
+}
+
+@starting-style {
+  .comments-panel[open] {
+    background: rgb(0 0 0 / 0);
+  }
+
+  .comments-panel[open] .comments-panel__sheet {
+    translate: var(--off);
+  }
+}
+
+.comments-panel__head {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-6) var(--space-4) var(--space-3);
+  border-block-end: 1px solid var(--border);
+  touch-action: none;
+}
+
+/* What says the sheet can be pulled down. */
+.comments-panel__head::before {
+  content: "";
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline: calc(50% - 1.25rem);
+  block-size: 4px;
+  border-radius: 2px;
+  background: var(--border-strong);
+}
+
+.comments-panel__head > div {
+  min-inline-size: 0;
+}
+
+.comments-panel__head h2 {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-size: var(--type-section);
+  margin: 0;
+}
+
+.comments-panel__head h2 span {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.comments-panel__head p {
+  margin: 2px 0 0;
+  color: var(--text-muted);
+  font-size: var(--type-body-s);
+}
+
+.comments-panel__head p a {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  color: inherit;
+  text-decoration: none;
+}
+
+.comments-panel__head p a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+
+.comments-panel__body {
+  flex: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--space-4);
+}
+
+.comments-panel .comments {
+  max-inline-size: none;
+  margin: 0;
+}
+
+/* The page stays where it is behind the sheet. Not on a wide screen, where
+   taking its scrollbar away would move everything on it sideways. */
+@media (max-width: 47.99rem) {
+  html:has(.comments-panel[open]) {
+    overflow: hidden;
+  }
+}
+
+@media (min-width: 48rem) {
+  .comments-panel__sheet {
+    --off: 100% 0;
+    inset-block: 0;
+    inset-inline: auto 0;
+    inline-size: 27rem;
+    block-size: auto;
+    border-radius: 0;
+    border-inline-start: 1px solid var(--border);
+  }
+
+  [dir="rtl"] .comments-panel__sheet {
+    --off: -100% 0;
+  }
+
+  .comments-panel__head {
+    padding: var(--space-4) var(--space-6);
+    touch-action: auto;
+  }
+
+  .comments-panel__head::before {
+    display: none;
+  }
+
+  .comments-panel__body {
+    padding: var(--space-4) var(--space-6);
+  }
+}
+
 @media (pointer: coarse) {
+  .comment__fold,
+  .comment__toggle,
   .comment__action,
-  .comment .comment__toggle,
-  .comments__others .link-button,
+  .comment-form__cancel,
+  .comment-form__hint button,
+  .comment-form__hint a,
+  .comment-menu__button,
+  .comment-menu__list button,
   .comment__ask label {
+    min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
+  }
+
+  .comment-form__hint a {
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* 16px, or a phone zooms the page when the box is touched. */
+  .comment-form__field,
+  .comment-form__name input {
+    font-size: 1rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comment--new,
+  .comment-form__foot,
+  .comment-menu__list,
+  .comment-skeleton__row,
+  .comment__like[aria-pressed="true"] svg {
+    animation: none;
+  }
+
+  .comments-panel,
+  .comments-panel__sheet,
+  .comment__toggle svg {
+    transition: none;
   }
 }
 

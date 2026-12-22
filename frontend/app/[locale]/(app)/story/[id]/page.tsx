@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 
 import { PublisherImage } from "@/components/PublisherImage";
 import { StoryCoverage, type CoverageColumn } from "@/components/discover/StoryCoverage";
-import { CommentSection } from "@/components/comments/CommentSection";
+import { Comments } from "@/components/comments/Comments";
 import { CoverageChips } from "@/components/CoverageChips";
 import { FollowStoryButton } from "@/components/FollowStoryButton";
 import { Perspectives } from "@/components/Perspectives";
@@ -239,12 +239,13 @@ export default async function StoryPage({ params }: { params: Promise<RouteParam
       )}
 
       {voice.articleId !== null && (
-        <CommentSection
+        <Comments
           locale={active.code}
           target={{ kind: "story", id: detail.story.id }}
           postTo={voice.articleId}
           languages={reader.languages}
           path={`/${active.code}/story/${detail.story.id}`}
+          auth={reader.auth}
         />
       )}
 
