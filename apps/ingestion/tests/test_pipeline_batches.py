@@ -79,6 +79,14 @@ class TestDeal:
         assert _deal(batches, 0) == 2
         assert batches[0].entries == []
 
+    def test_runs_too_small_for_every_feed_take_turns(self) -> None:
+        served: set[int] = set()
+        for run_id in range(4):
+            batches = [_batch(feed_id, 5) for feed_id in range(8)]
+            _deal(batches, 2, start=run_id * 2)
+            served |= {batch.result.feed_id for batch in batches if batch.entries}
+        assert served == set(range(8))
+
     def test_shared_stories_come_first_widest_first(self) -> None:
         batches = [_batch(1, 10), _batch(2, 10)]
         shared = {

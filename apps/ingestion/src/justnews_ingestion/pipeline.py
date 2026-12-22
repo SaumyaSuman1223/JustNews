@@ -470,7 +470,10 @@ async def run_ingestion(
                     since=now - _SHARED_WINDOW,
                     min_cosine=settings.dedup_embedding_min_cosine,
                 )
-            stats.articles_deferred = _deal(batches, allowance, shared)
+            # Each run starts dealing about where the last one stopped.
+            stats.articles_deferred = _deal(
+                batches, allowance, shared, start=run_id * max(allowance // 2, 1)
+            )
             log.info(
                 "ingest_intake",
                 run_id=run_id,
@@ -689,7 +692,13 @@ def _reported_elsewhere(
     return shared
 
 
-def _deal(batches: list[FeedBatch], allowance: int, shared: dict[str, int] | None = None) -> int:
+def _deal(
+    batches: list[FeedBatch],
+    allowance: int,
+    shared: dict[str, int] | None = None,
+    *,
+    start: int = 0,
+) -> int:
     """Cut the batches to ``allowance`` entries and return how many were left
     for a later run.
 
@@ -698,7 +707,8 @@ def _deal(batches: list[FeedBatch], allowance: int, shared: dict[str, int] | Non
     else has, with nothing to compare. The rest is dealt one from each feed in
     turn from its newest. Whichever feeds came first used to take everything: a
     front page of one publisher, while the Hindi feeds waited days for their
-    turn.
+    turn. A frequent run has fewer places than there are feeds, so ``start``
+    says which feed is first; always the same one would do that again.
     """
     shared = shared or {}
     reported = sorted(
@@ -710,6 +720,9 @@ def _deal(batches: list[FeedBatch], allowance: int, shared: dict[str, int] | Non
     waiting = [
         [entry for entry in batch.entries if entry.url_canonical not in chosen] for batch in batches
     ]
+    if waiting:
+        first = start % len(waiting)
+        waiting = waiting[first:] + waiting[:first]
     left = allowance - len(chosen)
     depth = 0
     while left > 0:
