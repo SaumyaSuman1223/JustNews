@@ -33,7 +33,7 @@ class CommentPage:
 @dataclass(frozen=True, slots=True)
 class OwnActivity:
     comments: list[repo.CommentRow]
-    liked_ids: list[int]
+    reader: repo.ReaderState
 
 
 def _page(
@@ -94,10 +94,8 @@ async def list_threads(
         after=decode_comment_cursor(cursor) if cursor else None,
         limit=limit + 1,
     )
-    others = await repo.count_other_languages(
-        session, languages=codes, article_ids=article_ids, thread_id=None
-    )
-    return _page(rows, limit, others, await repo.count_shown(session, article_ids))
+    total, others = await repo.count_conversation(session, article_ids, languages=codes)
+    return _page(rows, limit, others, total)
 
 
 async def list_replies(
@@ -120,16 +118,15 @@ async def list_replies(
         after_id=decode_comment_cursor(cursor)[1] if cursor else None,
         limit=limit + 1,
     )
-    others = await repo.count_other_languages(
-        session, languages=codes, article_ids=[thread.article_id], thread_id=thread_id
-    )
+    others = await repo.count_other_replies(session, thread_id, languages=codes)
     return _page(rows, limit, others)
 
 
 async def own_activity(session: AsyncSession, article_ids: list[int], user_id: UUID) -> OwnActivity:
-    """What the shared, cached list cannot say: which comments are this
-    reader's, held or removed ones included, and which they liked."""
+    """What the shared, cached list cannot say: the reader's public name,
+    which comments are theirs, held or removed ones included, and which they
+    liked."""
     return OwnActivity(
         comments=await repo.list_own(session, article_ids, user_id, limit=MAX_OWN),
-        liked_ids=await repo.liked_ids(session, article_ids, user_id),
+        reader=await repo.reader_state(session, article_ids, user_id),
     )

@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, tuple_, update
+from sqlalchemy import ColumnElement, and_, delete, exists, func, or_, select, tuple_, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
@@ -68,43 +68,44 @@ class PostingHistory:
 async def posting_history(
     session: AsyncSession, user_id: UUID, *, short: timedelta, new_account: timedelta
 ) -> PostingHistory:
-    counts = (
+    is_new = (
+        select(UserProfile.created_at > func.now() - new_account)
+        .where(UserProfile.id == user_id)
+        .scalar_subquery()
+    )
+    since_short, since_day, account_is_new = (
         await session.execute(
             select(
                 func.count().filter(Comment.created_at > func.now() - short),
                 func.count(),
+                is_new,
             ).where(
                 Comment.author_id == user_id,
                 Comment.created_at > func.now() - timedelta(days=1),
             )
         )
     ).one()
-    is_new = await session.scalar(
-        select(UserProfile.created_at > func.now() - new_account).where(UserProfile.id == user_id)
-    )
     return PostingHistory(
-        since_short=counts[0], since_day=counts[1], account_is_new=is_new is not False
+        since_short=since_short,
+        since_day=since_day,
+        account_is_new=account_is_new is not False,
     )
 
 
-async def has_visible_comment(session: AsyncSession, user_id: UUID) -> bool:
-    found = await session.scalar(
-        select(Comment.id).where(Comment.author_id == user_id, Comment.status == "visible").limit(1)
-    )
-    return found is not None
-
-
-async def has_written(
+async def has_visible_and_written(
     session: AsyncSession, user_id: UUID, body: str, *, besides: int | None = None
-) -> bool:
-    """Whether this person already has a comment with the same text, not
-    counting ``besides``, the one being edited."""
-    query = select(Comment.id).where(
-        Comment.author_id == user_id, func.lower(Comment.body) == func.lower(body)
+) -> tuple[bool, bool]:
+    """Whether this person has a comment readers can see, and whether they
+    already have one with the same text, not counting ``besides``, the one
+    being edited."""
+    same_text = exists().where(
+        Comment.author_id == user_id,
+        func.lower(Comment.body) == func.lower(body),
+        *([Comment.id != besides] if besides is not None else []),
     )
-    if besides is not None:
-        query = query.where(Comment.id != besides)
-    return await session.scalar(query.limit(1)) is not None
+    seen = exists().where(Comment.author_id == user_id, Comment.status == "visible")
+    has_visible, has_written = (await session.execute(select(seen, same_text))).one()
+    return has_visible, has_written
 
 
 async def get_comment(session: AsyncSession, comment_id: int) -> Comment | None:
@@ -249,7 +250,6 @@ async def add_comment(
     )
     session.add(comment)
     await session.flush()
-    await session.refresh(comment)
     return comment
 
 
@@ -310,14 +310,37 @@ async def remove_like(session: AsyncSession, comment_id: int, user_id: UUID) -> 
     )
 
 
-async def liked_ids(session: AsyncSession, article_ids: list[int], user_id: UUID) -> list[int]:
-    result = await session.scalars(
-        select(CommentLike.comment_id)
+@dataclass(frozen=True, slots=True)
+class ReaderState:
+    """Who a signed-in reader is in a conversation. The name is null until
+    they have chosen one."""
+
+    display_name: str | None
+    blocked: bool
+    liked_ids: list[int]
+
+
+async def reader_state(session: AsyncSession, article_ids: list[int], user_id: UUID) -> ReaderState:
+    liked = (
+        select(func.array_agg(CommentLike.comment_id))
         .join(Comment, Comment.id == CommentLike.comment_id)
         .where(CommentLike.user_id == user_id, Comment.article_id.in_(article_ids))
-        .order_by(CommentLike.comment_id)
+        .scalar_subquery()
     )
-    return list(result.all())
+    row = (
+        await session.execute(
+            select(CommentAuthor.display_name, CommentAuthor.blocked_at, liked)
+            .select_from(UserProfile)
+            .outerjoin(CommentAuthor, CommentAuthor.user_id == UserProfile.id)
+            .where(UserProfile.id == user_id)
+        )
+    ).one_or_none()
+    if row is None:
+        return ReaderState(display_name=None, blocked=False, liked_ids=[])
+    name, blocked_at, liked_ids = row
+    return ReaderState(
+        display_name=name, blocked=blocked_at is not None, liked_ids=sorted(liked_ids or [])
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -409,15 +432,24 @@ async def story_article_ids(session: AsyncSession, story_id: int) -> list[int]:
     return list(result.all())
 
 
-async def count_shown(session: AsyncSession, article_ids: list[int]) -> int:
-    """Every comment and reply a reader could open, in any language: the same
-    number a card shows."""
-    count = await session.scalar(
-        select(func.count())
-        .select_from(Comment)
-        .where(Comment.article_id.in_(article_ids), shown_comment())
+async def count_conversation(
+    session: AsyncSession, article_ids: list[int], *, languages: list[str]
+) -> tuple[int, list[tuple[str, int]]]:
+    """Every comment and reply a reader could open, in any language - the same
+    number a card shows - and how many threads the languages leave out."""
+    threads = func.count().filter(Comment.thread_id.is_(None), _SHOWN)
+    rows = (
+        await session.execute(
+            select(Comment.language, func.count().filter(shown_comment()), threads)
+            .where(Comment.article_id.in_(article_ids))
+            .group_by(Comment.language)
+            .order_by(threads.desc(), Comment.language)
+        )
+    ).all()
+    return (
+        sum(shown for _, shown, _ in rows),
+        [(code, number) for code, _, number in rows if number and code not in languages],
     )
-    return count or 0
 
 
 async def list_threads(
@@ -479,18 +511,18 @@ async def get_own(session: AsyncSession, comment_id: int) -> CommentRow | None:
     return rows[0] if rows else None
 
 
-async def count_other_languages(
-    session: AsyncSession, *, languages: list[str], article_ids: list[int], thread_id: int | None
+async def count_other_replies(
+    session: AsyncSession, thread_id: int, *, languages: list[str]
 ) -> list[tuple[str, int]]:
-    """How many comments, or replies in a thread, were left out by language."""
+    """How many replies in a thread were left out, by language."""
     count = func.count()
-    if thread_id is None:
-        where = [Comment.article_id.in_(article_ids), Comment.thread_id.is_(None), _SHOWN]
-    else:
-        where = [Comment.thread_id == thread_id, Comment.status == "visible"]
     result = await session.execute(
         select(Comment.language, count)
-        .where(*where, Comment.language.notin_(languages))
+        .where(
+            Comment.thread_id == thread_id,
+            Comment.status == "visible",
+            Comment.language.notin_(languages),
+        )
         .group_by(Comment.language)
         .order_by(count.desc(), Comment.language)
     )

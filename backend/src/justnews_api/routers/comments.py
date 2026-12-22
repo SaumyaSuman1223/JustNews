@@ -128,6 +128,9 @@ class CommentPageOut(BaseModel):
 class OwnActivityOut(BaseModel):
     comments: list[OwnCommentOut]
     liked_ids: list[int]
+    #: Here as well as at `/me/comment-author`, so that opening a conversation
+    #: takes one request and not two.
+    author: CommentAuthorOut
 
 
 class CommentIn(BaseModel):
@@ -164,7 +167,11 @@ def _own_out(row: CommentRow) -> OwnCommentOut:
 
 
 def _own_activity_out(own: threads.OwnActivity) -> OwnActivityOut:
-    return OwnActivityOut(comments=[_own_out(row) for row in own.comments], liked_ids=own.liked_ids)
+    return OwnActivityOut(
+        comments=[_own_out(row) for row in own.comments],
+        liked_ids=own.reader.liked_ids,
+        author=CommentAuthorOut(display_name=own.reader.display_name, blocked=own.reader.blocked),
+    )
 
 
 # Cache, all three lists: 15 s fresh and 15 s stale, shared by every reader, behind

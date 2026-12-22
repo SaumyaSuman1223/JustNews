@@ -6,10 +6,12 @@ that has gone away must fail fast and loudly, not hang a request.
 
 from __future__ import annotations
 
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from sqlalchemy import text
+from sqlalchemy import event, exc, text
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -19,16 +21,19 @@ from sqlalchemy.ext.asyncio import (
 
 from justnews_core.settings import Settings
 
+#: A pooled connection used this recently is taken to be alive. The check costs
+#: a round trip to the database, an ocean away, in front of every request.
+PING_AFTER_IDLE_SECONDS = 30.0
+
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
 
 
 def create_engine(settings: Settings) -> AsyncEngine:
-    return create_async_engine(
+    engine = create_async_engine(
         str(settings.database_url),
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
-        pool_pre_ping=True,
         pool_recycle=1800,
         connect_args={
             "timeout": settings.db_command_timeout_seconds,
@@ -36,6 +41,30 @@ def create_engine(settings: Settings) -> AsyncEngine:
             "server_settings": {"application_name": "justnews"},
         },
     )
+    _ping_idle_connections(engine)
+    return engine
+
+
+def _ping_idle_connections(engine: AsyncEngine) -> None:
+    """`pool_pre_ping`, but only for a connection that has sat unused long
+    enough for the database or a proxy to have closed it."""
+    pool_events = engine.sync_engine
+
+    @event.listens_for(pool_events, "connect")
+    @event.listens_for(pool_events, "checkin")
+    def _used(_connection: Any, record: Any) -> None:
+        record.info["used_at"] = time.monotonic()
+
+    @event.listens_for(pool_events, "checkout")
+    def _check(connection: Any, record: Any, _proxy: Any) -> None:
+        if time.monotonic() - record.info.get("used_at", 0.0) < PING_AFTER_IDLE_SECONDS:
+            return
+        dialect = engine.sync_engine.dialect
+        try:
+            dialect.do_ping(connection)
+        except dialect.dbapi.Error as error:  # type: ignore[union-attr]
+            # The pool drops the connection and opens another.
+            raise exc.DisconnectionError() from error
 
 
 def init_engine(settings: Settings) -> AsyncEngine:

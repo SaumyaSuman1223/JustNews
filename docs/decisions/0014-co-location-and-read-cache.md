@@ -1,7 +1,7 @@
 # 0014 — Co-locate with the database, and cache shared reads in Redis
 
 - **Date:** 2026-09-23
-- **Status:** accepted; the region move is deferred (2026-09-23) - Render stays in `oregon` and Vercel on its default region until the move is done in one step. Amended 2026-10-10 (see "What production was actually doing"): the read cache gained an in-process layer and no longer needs Upstash, and Discover and Aquila stream.
+- **Status:** accepted; the region move is deferred (2026-09-23) - Render stays in `oregon` and Vercel on its default region until the move is done in one step. Amended 2026-10-10 (see "What production was actually doing"): the read cache gained an in-process layer and no longer needs Upstash, and Discover and Aquila stream. Amended 2026-12-23: Vercel runs beside the API in `pdx1`, and signed-in requests make fewer trips.
 
 ## Context
 
@@ -132,6 +132,12 @@ Measured from India: `/en` and `/en/aquila` took 4-5.5s to first byte, with the 
   - The rail's reads start beside the feed's. Starting them only after the feed was measured and dropped: the feed was no faster and the rail arrived seconds later.
   - Aquila sends its sheet and masthead, then the edition.
   - With JavaScript off the skeleton stays, because streamed content is swapped in by an inline script. The site already needed JavaScript for everything past the first page.
+
+- **Signed-in requests make fewer trips (2026-12-23).** Measured from India, a signed-in article page took 7.0s and its comments another 3.4s.
+  - Vercel functions run in `pdx1`, beside Render `oregon`, because a page calls the API several times and the database never. If the API moves to `singapore`, this moves with it.
+  - The web tier checks a token's signature against Supabase's published keys instead of asking Supabase Auth, twice per request, in Tokyo. The API already did. A session ended elsewhere therefore lasts until its token expires, at most an hour, as it already did on the API.
+  - A pooled connection is checked before use only after 30 idle seconds, not every time.
+  - Feature switches are remembered in the process for 15 seconds. One changed in the console takes effect at once.
 
 ### What is still open
 

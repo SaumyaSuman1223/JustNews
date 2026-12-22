@@ -25,7 +25,7 @@ export async function GET(request: Request): Promise<Response> {
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   const wantsViewer = auth !== null && cursor === undefined;
 
-  const [page, mine, author] = await Promise.all([
+  const [page, mine] = await Promise.all([
     settle(
       kind === "article"
         ? client.GET("/v1/articles/{article_id}/comments", {
@@ -50,24 +50,19 @@ export async function GET(request: Request): Promise<Response> {
               }),
         )
       : null,
-    wantsViewer ? settle(client.GET("/v1/me/comment-author", { signal })) : null,
   ]);
   if (!page.ok) return reply(page);
   // Without these the section would ask a named writer for a new name.
   if (mine && !mine.ok) return reply(mine);
-  if (author && !author.ok) return reply(author);
 
   const body: CommentsResponse = {
     page: page.data,
-    viewer:
-      mine && author
-        ? {
-            name: author.data.display_name,
-            blocked: author.data.blocked,
-            comments: mine.data.comments,
-            likedIds: mine.data.liked_ids,
-          }
-        : null,
+    viewer: mine && {
+      name: mine.data.author.display_name,
+      blocked: mine.data.author.blocked,
+      comments: mine.data.comments,
+      likedIds: mine.data.liked_ids,
+    },
   };
   return NextResponse.json(body, { headers: { "cache-control": "private, no-store" } });
 }

@@ -244,7 +244,9 @@ async def rank(session: AsyncSession, request: RankRequest) -> RankedPage:
     )
     served = [(at, p) for at, p in page if pooled[p.index].article_id in rows]
     articles = await content_repo.attach_card_details(
-        session, [rows[pooled[p.index].article_id] for _at, p in served]
+        session,
+        [rows[pooled[p.index].article_id] for _at, p in served],
+        reader_id=request.user_id,
     )
     items = [
         RankedItem(

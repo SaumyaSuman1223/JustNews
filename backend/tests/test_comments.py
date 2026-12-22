@@ -342,6 +342,16 @@ class TestHolding:
         assert await service.reason_to_hold(session, writer, "A fair point") is None
         assert await service.reason_to_hold(session, writer, "APPROVED") == "repeat"
 
+    async def test_an_admin_does_not_wait_for_their_own_approval(
+        self, session: AsyncSession
+    ) -> None:
+        writer = await _writer(session)
+        await session.execute(
+            update(UserProfile).where(UserProfile.id == writer).values(role="admin")
+        )
+        assert await service.reason_to_hold(session, writer, "A fair point") is None
+        assert await service.reason_to_hold(session, writer, "see https://a.b") == "link"
+
     @pytest.mark.parametrize(
         ("body", "reason"),
         [

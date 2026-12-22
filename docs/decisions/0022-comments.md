@@ -23,7 +23,8 @@ Comments on articles, with one level of replies, as set out in
   unique ignoring case and punctuation, and names that sound like the site are
   refused.
 - **Anyone signed in may post, and it appears at once**, except a person's first
-  comment and anything suspicious, which wait for review.
+  comment and anything suspicious, which wait for review. An admin's first does
+  not wait: they are who would approve it.
 - **Attached to the article.** Stories are regrouped as reports arrive, and a
   conversation must not move with them.
 - **Likes and replies are counted when read.** Row-level security lets people

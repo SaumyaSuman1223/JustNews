@@ -2381,6 +2381,9 @@
       },
       "OwnActivityOut": {
         "properties": {
+          "author": {
+            "$ref": "#/components/schemas/CommentAuthorOut"
+          },
           "comments": {
             "items": {
               "$ref": "#/components/schemas/OwnCommentOut"
@@ -2398,7 +2401,8 @@
         },
         "required": [
           "comments",
-          "liked_ids"
+          "liked_ids",
+          "author"
         ],
         "title": "OwnActivityOut",
         "type": "object"

@@ -17,26 +17,22 @@ export interface Session {
  * that needs auth checks this and degrades to a sign-in prompt rather than
  * assuming a session exists.
  *
- * `getUser()`, not a cookie-decoded session, is what actually asks Supabase's
- * auth server to validate the token - trusting the cookie's claims directly
- * would trust whatever a client sent.
- */
-/**
- * Once per request, however many layouts and pages ask. `getUser()` is a
- * network round trip to Supabase Auth, and the shell, the page and the feed
- * body each used to make their own - three serial hops before a signed-in
- * page could render (docs/decisions/0014).
+ * The token's signature is checked here against Supabase's published keys,
+ * which `getClaims` keeps in memory, so a request makes no trip to the auth
+ * server (ADR 0014). `getSession` alone would trust whatever a client sent.
+ *
+ * Once per request, however many layouts and pages ask.
  */
 export const getSession = cache(async function getSession(): Promise<Session | null> {
   if (!isSupabaseConfigured) return null;
   try {
     const supabase = await createServerSupabaseClient();
-    const { data: userData, error: userError } = await supabase.auth.getUser();
-    if (userError || !userData.user) return null;
     const { data: sessionData } = await supabase.auth.getSession();
     const accessToken = sessionData.session?.access_token;
     if (!accessToken) return null;
-    return { userId: userData.user.id, email: userData.user.email ?? null, accessToken };
+    const { data, error } = await supabase.auth.getClaims(accessToken);
+    if (error || !data) return null;
+    return { userId: data.claims.sub, email: data.claims.email ?? null, accessToken };
   } catch {
     return null;
   }
