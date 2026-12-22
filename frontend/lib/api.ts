@@ -668,10 +668,16 @@ const getMeOnce = cache(async function getMeOnce(
   accessToken: string,
   sessionId: string | null,
 ): Promise<MeProfile | null> {
-  const { data } = await authedClient({ accessToken, sessionId }).GET("/v1/me", {
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  return data ?? null;
+  try {
+    const { data } = await authedClient({ accessToken, sessionId }).GET("/v1/me", {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return data ?? null;
+  } catch {
+    // The app shell reads this on every signed-in page, so a slow API must
+    // not take the page down with it.
+    return null;
+  }
 });
 
 export function getMe(auth: AuthContext): Promise<MeProfile | null> {
