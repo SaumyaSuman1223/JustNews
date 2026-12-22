@@ -216,6 +216,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/admin/comment-authors/blocked": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Blocked Authors */
+        get: operations["list_blocked_authors_v1_admin_comment_authors_blocked_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/comment-authors/{author_id}/block": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Unblock Author */
+        delete: operations["unblock_author_v1_admin_comment_authors__author_id__block_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Held Comments */
+        get: operations["list_held_comments_v1_admin_comments_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/admin/comments/{comment_id}/decision": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Decide Comment */
+        post: operations["decide_comment_v1_admin_comments__comment_id__decision_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/admin/feature-flags": {
         parameters: {
             query?: never;
@@ -558,6 +626,23 @@ export interface paths {
          *     came from - see services.interactions.report_click.
          */
         post: operations["report_any_click_v1_clicks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/comments/{comment_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report Comment */
+        post: operations["report_comment_v1_comments__comment_id__report_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1620,6 +1705,21 @@ export interface components {
             coverage: components["schemas"]["LanguageCoverageOut"][];
             story: components["schemas"]["StoryOut"];
         };
+        /** BlockedAuthorOut */
+        BlockedAuthorOut: {
+            /**
+             * Blocked At
+             * Format: date-time
+             */
+            blocked_at: string;
+            /** Display Name */
+            display_name: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
         /** BriefingStoryOut */
         BriefingStoryOut: {
             /** @description The report that stands for the story. */
@@ -1673,10 +1773,33 @@ export interface components {
             /** Display Name */
             display_name: string | null;
         };
+        /** CommentDecisionIn */
+        CommentDecisionIn: {
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "approve" | "remove" | "block";
+        };
+        /** CommentDecisionOut */
+        CommentDecisionOut: {
+            /** Id */
+            id: number;
+            /** Status */
+            status: string;
+        };
         /** CommentNameIn */
         CommentNameIn: {
             /** Display Name */
             display_name: string;
+        };
+        /** CommentReportIn */
+        CommentReportIn: {
+            /**
+             * Reason
+             * @enum {string}
+             */
+            reason: "spam" | "abuse" | "hate" | "false" | "other";
         };
         /** CompanyOut */
         CompanyOut: {
@@ -1919,6 +2042,41 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /** HeldCommentOut */
+        HeldCommentOut: {
+            /** Article Id */
+            article_id: number;
+            /** Article Title */
+            article_title: string;
+            /** Author Id */
+            author_id: string | null;
+            /** Author Name */
+            author_name: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Held For */
+            held_for: string | null;
+            /** Id */
+            id: number;
+            /** Language */
+            language: string;
+            /** Reply To Body */
+            reply_to_body: string | null;
+            /** Report Reasons */
+            report_reasons: string[];
+        };
+        /** HeldCommentPageOut */
+        HeldCommentPageOut: {
+            /** Items */
+            items: components["schemas"]["HeldCommentOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
         };
         /** HistoryOut */
         HistoryOut: {
@@ -3086,6 +3244,122 @@ export interface operations {
             };
         };
     };
+    list_blocked_authors_v1_admin_comment_authors_blocked_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BlockedAuthorOut"][];
+                };
+            };
+        };
+    };
+    unblock_author_v1_admin_comment_authors__author_id__block_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                author_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_held_comments_v1_admin_comments_get: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HeldCommentPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    decide_comment_v1_admin_comments__comment_id__decision_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentDecisionIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentDecisionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_feature_flags_v1_admin_feature_flags_get: {
         parameters: {
             query?: never;
@@ -3691,6 +3965,39 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["ClickIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    report_comment_v1_comments__comment_id__report_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentReportIn"];
             };
         };
         responses: {

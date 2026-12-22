@@ -1,7 +1,7 @@
 # Comments and replies: plan
 
 **Status:** approved 2026-12-22, with the recommended choice on all three
-decisions. Step 1 is built.
+decisions. Steps 1 and 2 are built.
 
 The goal is a comment section under each headline, with replies, as on
 YouTube. The roadmap says "no comments", because of moderation across countries
@@ -64,6 +64,7 @@ writers and admins see the rest. Supabase's own public API cannot reach them.
 | `PUT` and `DELETE /v1/comments/{id}/like` | Signed in | None |
 | `POST /v1/comments/{id}/report` | Signed in | None |
 | `GET /v1/admin/comments`, `POST .../decision` | Admin, audit-logged | None |
+| `GET /v1/admin/comment-authors/blocked`, `DELETE .../{id}/block` | Admin, unblocking audit-logged | None |
 
 Every list uses cursor pagination. Top sorts by likes plus replies, newest
 first among equals. It is a stated rule, not a model.
@@ -73,7 +74,8 @@ first among equals. It is a stated rule, not a model.
 - **Limits, checked in Postgres:** 1 comment every 15 seconds, 30 a day, and 5 a
   day for accounts under a day old. The existing Redis limiter lets requests
   through when Redis is down, which is right for reading and wrong for this.
-- **Held for review:** a writer's first comment, anything with a link, the same
+- **Held for review:** every comment until
+  one of the writer's has been approved, anything with a link, the same
   text twice, and words on a list kept for each language.
 - **Three reports** from different readers hide a comment until it is reviewed.
 - **An admin queue:** approve, remove, or block the writer. Every decision is

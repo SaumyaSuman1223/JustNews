@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -44,3 +46,21 @@ async def set_comment_name(
 ) -> CommentAuthorOut:
     author = await service.set_name(session, principal.user_id, body.display_name)
     return CommentAuthorOut(display_name=author.display_name, blocked=author.blocked_at is not None)
+
+
+class CommentReportIn(BaseModel):
+    reason: Literal["spam", "abuse", "hate", "false", "other"]
+
+
+# Cache policy: a write, never stored. Says nothing about how many others have
+# reported it, or whether this report was the one that hid it.
+@router.post("/comments/{comment_id}/report", status_code=204)
+async def report_comment(
+    comment_id: int,
+    body: CommentReportIn,
+    principal: Principal = Depends(require_user),
+    session: AsyncSession = Depends(get_beta_session),
+) -> None:
+    await service.report(
+        session, user_id=principal.user_id, comment_id=comment_id, reason=body.reason
+    )

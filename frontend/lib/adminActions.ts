@@ -31,6 +31,23 @@ export async function restoreArticleAction(articleId: number): Promise<void> {
   revalidatePath("/admin/articles");
 }
 
+export async function decideCommentAction(
+  commentId: number,
+  decision: api.CommentDecision,
+): Promise<void> {
+  const auth = await adminAuthOrNull();
+  if (!auth) return;
+  await api.decideComment(auth, commentId, decision);
+  revalidatePath("/admin/comments");
+}
+
+export async function unblockAuthorAction(authorId: string): Promise<void> {
+  const auth = await adminAuthOrNull();
+  if (!auth) return;
+  await api.unblockAuthor(auth, authorId);
+  revalidatePath("/admin/comments");
+}
+
 export async function setUserRoleAction(formData: FormData): Promise<void> {
   const auth = await adminAuthOrNull();
   if (!auth) return;

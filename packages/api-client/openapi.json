@@ -489,6 +489,31 @@
         "title": "BlindspotOut",
         "type": "object"
       },
+      "BlockedAuthorOut": {
+        "properties": {
+          "blocked_at": {
+            "format": "date-time",
+            "title": "Blocked At",
+            "type": "string"
+          },
+          "display_name": {
+            "title": "Display Name",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "user_id",
+          "display_name",
+          "blocked_at"
+        ],
+        "title": "BlockedAuthorOut",
+        "type": "object"
+      },
       "BriefingStoryOut": {
         "properties": {
           "article": {
@@ -648,6 +673,42 @@
         "title": "CommentAuthorOut",
         "type": "object"
       },
+      "CommentDecisionIn": {
+        "properties": {
+          "decision": {
+            "enum": [
+              "approve",
+              "remove",
+              "block"
+            ],
+            "title": "Decision",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decision"
+        ],
+        "title": "CommentDecisionIn",
+        "type": "object"
+      },
+      "CommentDecisionOut": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "title": "CommentDecisionOut",
+        "type": "object"
+      },
       "CommentNameIn": {
         "properties": {
           "display_name": {
@@ -660,6 +721,26 @@
           "display_name"
         ],
         "title": "CommentNameIn",
+        "type": "object"
+      },
+      "CommentReportIn": {
+        "properties": {
+          "reason": {
+            "enum": [
+              "spam",
+              "abuse",
+              "hate",
+              "false",
+              "other"
+            ],
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "title": "CommentReportIn",
         "type": "object"
       },
       "CompanyOut": {
@@ -1279,6 +1360,130 @@
           "environment"
         ],
         "title": "Health",
+        "type": "object"
+      },
+      "HeldCommentOut": {
+        "properties": {
+          "article_id": {
+            "title": "Article Id",
+            "type": "integer"
+          },
+          "article_title": {
+            "title": "Article Title",
+            "type": "string"
+          },
+          "author_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Name"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "held_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held For"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "reply_to_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To Body"
+          },
+          "report_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Report Reasons",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "language",
+          "held_for",
+          "created_at",
+          "author_id",
+          "author_name",
+          "article_id",
+          "article_title",
+          "reply_to_body",
+          "report_reasons"
+        ],
+        "title": "HeldCommentOut",
+        "type": "object"
+      },
+      "HeldCommentPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/HeldCommentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "HeldCommentPageOut",
         "type": "object"
       },
       "HistoryOut": {
@@ -3957,6 +4162,200 @@
         ]
       }
     },
+    "/v1/admin/comment-authors/blocked": {
+      "get": {
+        "operationId": "list_blocked_authors_v1_admin_comment_authors_blocked_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BlockedAuthorOut"
+                  },
+                  "title": "Response List Blocked Authors V1 Admin Comment Authors Blocked Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Blocked Authors",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/comment-authors/{author_id}/block": {
+      "delete": {
+        "operationId": "unblock_author_v1_admin_comment_authors__author_id__block_delete",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "author_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Author Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Unblock Author",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/comments": {
+      "get": {
+        "operationId": "list_held_comments_v1_admin_comments_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Cursor"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 50,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeldCommentPageOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Held Comments",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
+    "/v1/admin/comments/{comment_id}/decision": {
+      "post": {
+        "operationId": "decide_comment_v1_admin_comments__comment_id__decision_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentDecisionIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CommentDecisionOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Decide Comment",
+        "tags": [
+          "admin"
+        ]
+      }
+    },
     "/v1/admin/feature-flags": {
       "get": {
         "operationId": "list_feature_flags_v1_admin_feature_flags_get",
@@ -5184,6 +5583,56 @@
         "summary": "Report Any Click",
         "tags": [
           "interactions"
+        ]
+      }
+    },
+    "/v1/comments/{comment_id}/report": {
+      "post": {
+        "operationId": "report_comment_v1_comments__comment_id__report_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "comment_id",
+            "required": true,
+            "schema": {
+              "title": "Comment Id",
+              "type": "integer"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CommentReportIn"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Report Comment",
+        "tags": [
+          "comments"
         ]
       }
     },
