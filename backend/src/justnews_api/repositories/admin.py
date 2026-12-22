@@ -203,12 +203,12 @@ async def active_users_by_week(
 async def retention_cohorts(
     session: AsyncSession, *, since: datetime, max_weeks: int, locale: str | None = None
 ) -> dict[str, Any]:
-    """Weekly cohorts, keyed by the week a reader redeemed their invite (not
-    account creation - that is when they actually started being able to use
-    the product). ``weeks_since`` 0 is the cohort's own signup week, so every
+    """Weekly cohorts, keyed by the week a reader could start using the
+    product: when they redeemed an invite, or signed in if they never needed
+    one. ``weeks_since`` 0 is the cohort's own signup week, so every
     cohort has at least one active week by construction: it is the same
-    "active" a reader was, at minimum, on the request that redeemed the
-    invite and fetched their first feed.
+    "active" a reader was, at minimum, on the request that fetched their
+    first feed.
 
     Two shapes are computed and returned together - cohort_size (how many
     readers joined that week) and an activity matrix (how many of them were
@@ -216,12 +216,13 @@ async def retention_cohorts(
     denominator next to it invites exactly the "40 users is not a cohort"
     mistake ROADMAP.md warns about for num_groups.
     """
+    joined_at = func.coalesce(UserProfile.invite_redeemed_at, UserProfile.created_at)
     cohorts = (
         select(
             UserProfile.id.label("user_id"),
-            func.date_trunc("week", UserProfile.invite_redeemed_at, "UTC").label("cohort_week"),
+            func.date_trunc("week", joined_at, "UTC").label("cohort_week"),
         )
-        .where(UserProfile.invite_redeemed_at.is_not(None), UserProfile.invite_redeemed_at >= since)
+        .where(joined_at >= since)
         .cte("cohorts")
     )
 

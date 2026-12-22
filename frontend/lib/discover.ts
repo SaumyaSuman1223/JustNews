@@ -52,7 +52,7 @@ export async function discoverReader(locale: LocaleCode) {
     auth,
     sessionId,
     consented,
-    hasBetaAccess: profile?.has_beta_access ?? false,
+    hasBetaAccess: auth !== null && (profile?.has_beta_access ?? true),
     languages: readerLanguages(chosen, locale),
     /** Whether they have ever said which languages they read. */
     languagesChosen: chosen.length > 0,

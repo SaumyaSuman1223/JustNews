@@ -3,6 +3,7 @@ per-topic caps, honest propensity logging, and the kill switch."""
 
 from __future__ import annotations
 
+import pytest
 from httpx import AsyncClient
 from justnews_testing.beta import make_beta_headers
 from justnews_testing.factories import make_article, make_source, make_topic
@@ -10,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_core.models import ArticleTopic, FeatureFlag, Impression
+from justnews_core.settings import get_settings
 
 
 async def _tag(
@@ -149,8 +151,9 @@ class TestExplorationDeck:
         assert "Kept" in titles
 
     async def test_a_reader_without_beta_access_is_forbidden(
-        self, client: AsyncClient, session: AsyncSession
+        self, client: AsyncClient, session: AsyncSession, monkeypatch: pytest.MonkeyPatch
     ) -> None:
+        monkeypatch.setattr(get_settings(), "invite_only", True)
         headers = await make_beta_headers(session, redeem_invite=False)
         response = await client.get("/v1/exploration-deck?locale=en", headers=headers)
         assert response.status_code == 403

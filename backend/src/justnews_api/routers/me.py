@@ -32,7 +32,7 @@ class MeOut(BaseModel):
             id=str(profile.id),
             preferred_languages=list(profile.preferred_languages),
             role=profile.role,
-            has_beta_access=profile.role == "admin" or profile.invite_redeemed_at is not None,
+            has_beta_access=service.has_access(profile),
             created_at=profile.created_at,
         )
 

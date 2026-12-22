@@ -51,8 +51,9 @@ class TestAccountDeletion:
 
         # A fresh call re-creates the profile lazily, with no memory of the
         # deleted state - proof the account genuinely started over.
-        again = await client.get("/v1/me", headers=headers)
-        assert again.json()["has_beta_access"] is False
+        again = await client.get("/v1/saves", headers=headers)
+        assert again.status_code == 200
+        assert again.json()["items"] == []
 
     async def test_deletion_requires_auth(self, client: AsyncClient) -> None:
         assert (await client.delete("/v1/me")).status_code == 401

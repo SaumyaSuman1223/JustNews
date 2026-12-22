@@ -1,7 +1,7 @@
 # 0008 — A separate beta gate from sign-in, and an RLS bypass for admin
 
 - **Date:** 2026-09-02
-- **Status:** accepted
+- **Status:** accepted; the invite gate is off since 0021
 
 ## Context
 

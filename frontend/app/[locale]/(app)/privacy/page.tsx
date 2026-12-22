@@ -57,12 +57,12 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
       <p>
         An account is identified by an id issued by our authentication provider (Supabase). We
         additionally store: the languages you choose for your feed, your role, whether and when you
-        redeemed a beta invite, articles you save, topics you follow, and a log of articles you open
-        and headlines shown to you (which article, where on the page, whether it actually came on
-        screen, when, and in which surface - For You, Top, a topic, Aquila, search). With each
-        headline we record the chance the ranking had of putting it there, which is what lets us
-        test a new way of ranking against the current one fairly. This log is what lets us measure
-        whether the product works and what ranks Discover for you.
+        redeemed an invite during the private beta, articles you save, topics you follow, and a log
+        of articles you open and headlines shown to you (which article, where on the page, whether
+        it actually came on screen, when, and in which surface - For You, Top, a topic, Aquila,
+        search). With each headline we record the chance the ranking had of putting it there, which
+        is what lets us test a new way of ranking against the current one fairly. This log is what
+        lets us measure whether the product works and what ranks Discover for you.
       </p>
       <p>
         Without an account, and only if you accept the choice below, the same log is kept against a
@@ -139,10 +139,7 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
       </p>
 
       <h2>Contact</h2>
-      <p>
-        This is a private beta with no public support address yet. If you are a beta participant,
-        use the channel you were invited through.
-      </p>
+      <p>Signed in, use Send feedback in the menu. There is no public support address yet.</p>
     </article>
   );
 }

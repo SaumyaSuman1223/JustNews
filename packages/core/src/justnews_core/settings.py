@@ -37,6 +37,10 @@ class Settings(BaseSettings):
     app_env: Environment = "local"
     log_level: str = "info"
 
+    # The private beta's gate (ADR 0008), off since ADR 0021. On, a signed-in
+    # reader needs an invite code for the feed, saves, follows and history.
+    invite_only: bool = False
+
     database_url: PostgresDsn = Field(
         default=PostgresDsn(
             "postgresql+asyncpg://justnews:change_me_locally@localhost:5432/justnews"

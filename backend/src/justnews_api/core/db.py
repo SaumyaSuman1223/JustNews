@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_api.core.auth import optional_user, require_user
 from justnews_api.repositories import users as users_repo
+from justnews_api.services import users as users_service
 from justnews_api.services.auth import Principal
 from justnews_core.db import get_session_factory, set_current_user
 from justnews_core.errors import AuthorizationError
@@ -83,12 +84,10 @@ async def get_beta_session(
     principal: Principal = Depends(require_user),
     session: AsyncSession = Depends(get_user_session),
 ) -> AsyncIterator[AsyncSession]:
-    """For routes only a reader who has redeemed a beta invite may use: the
-    feed, saves, follows, history. An admin always passes, invited or not -
-    they need to be able to see the product they operate.
-    """
+    """For the feed, saves, follows and history: any signed-in reader, or only
+    invited ones while ``Settings.invite_only`` is on."""
     profile = await users_repo.get_profile(session, principal.user_id)
-    if profile is None or (profile.role != "admin" and profile.invite_redeemed_at is None):
+    if not users_service.has_access(profile):
         raise AuthorizationError("Redeem an invite code to unlock this.")
     yield session
 
