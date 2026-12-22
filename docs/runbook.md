@@ -39,6 +39,21 @@ Two things worth knowing before trusting it:
   step, "Settings are set", fails with the name of whichever is missing, so
   a missing setting no longer reads like an outage.
 
+### The schedule
+Supabase starts ingestion every 30 minutes and keeps the API awake (ADR 0020).
+To set it up, or to replace an expired token:
+
+1. GitHub → Settings → Developer settings → Fine-grained tokens. Repository
+   access: this repository only. Permissions: Actions, read and write. Nothing
+   else.
+2. Supabase → Vault: save it as `github_actions_token`, or edit the one there.
+3. First time only: run `infra/supabase/schedule.sql` in the SQL editor.
+
+To check it, run `select created, status_code, error_msg from
+net._http_response order by created desc limit 10;`. Responses are kept for six
+hours. 200 and 204 are successes; 401 is an expired token; 403 is a token
+without the Actions permission, or a disabled workflow.
+
 ## Common failures
 
 ### An `ingest_runs` row has `finished_at` NULL
@@ -55,7 +70,7 @@ rest, so this is not data loss. It is a signal that the pass is too slow.
 
 ### The site loads but headlines are hours old
 Ingestion has stopped. Check the most recent `ingest_runs` row.
-- No recent row at all → the GitHub Actions cron is not firing. Check the
+- No recent row at all → check the schedule (above), then GitHub: check the
   workflow's run history; a repository with no activity for 60 days has its
   scheduled workflows disabled by GitHub.
 - Recent row with a high `feeds_failed` → a publisher is blocking us, or DNS is
