@@ -88,6 +88,13 @@ class ArticleOut(BaseModel):
     # client: a cluster with a single source is a real cluster, so its
     # presence is not itself a signal of how many sources are covering it.
     coverage: CoverageOut | None = None
+    comment_count: int | None = Field(
+        default=None,
+        description=(
+            "Comments and replies on the article's story, or on the article alone when it "
+            "is in none. Filled for feed cards; null elsewhere and while comments are off."
+        ),
+    )
 
     @classmethod
     def from_row(cls, row: repo.ArticleRow) -> ArticleOut:
@@ -122,6 +129,7 @@ class ArticleOut(BaseModel):
             source_role=row.source_role,
             story_cluster_id=row.story_cluster_id,
             coverage=coverage,
+            comment_count=row.comment_count,
         )
 
 

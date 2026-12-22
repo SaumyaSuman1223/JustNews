@@ -78,7 +78,7 @@ async def get_article_page(
     )
 
     has_more = len(rows) > page_size
-    items = await repo.attach_outlets(session, rows[:page_size])
+    items = await repo.attach_card_details(session, rows[:page_size])
     next_cursor = (
         encode_cursor(items[-1].published_at, items[-1].id) if has_more and items else None
     )
@@ -319,7 +319,8 @@ async def get_briefing(
     coverage = await repo.language_coverage(session, ids)
     rows = await repo.get_articles_by_id(session, [leads[i].article_id for i in ids])
     articles = {
-        row.story_cluster_id: row for row in await repo.attach_outlets(session, list(rows.values()))
+        row.story_cluster_id: row
+        for row in await repo.attach_card_details(session, list(rows.values()))
     }
     return [
         BriefingStory(
@@ -385,7 +386,7 @@ async def get_top_articles(
     # of the list: 18 of the first 30 on Top were one publisher's briefs.
     ordered = ranking.diversify(scored, limit=limit * 3)
     capped = ranking.cap_per_source(ordered, cap=max(2, math.ceil(limit / 5)), limit=limit)
-    return await repo.attach_outlets(session, capped)
+    return await repo.attach_card_details(session, capped)
 
 
 #: The most topics one Discover request may filter to - "Make it yours" picks

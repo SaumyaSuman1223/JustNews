@@ -368,6 +368,52 @@ class TestReading:
         assert missing.status_code == 404
 
 
+class TestCounts:
+    async def test_cards_and_the_heading_count_what_readers_can_open(
+        self, client: AsyncClient, session: AsyncSession, article_id: int
+    ) -> None:
+        """A story's articles share one number; hidden comments, and replies
+        under them, are not in it."""
+        writer = await _writer(session)
+        now = datetime.now(UTC)
+        story = StoryCluster(
+            title="Bridge", first_seen_at=now, last_seen_at=now, article_count=2, source_count=2
+        )
+        session.add(story)
+        first = await session.get_one(Article, article_id)
+        second = await make_article(session, await make_source(session, slug="second"))
+        alone = await make_article(session, await make_source(session, slug="alone"))
+        await session.flush()
+        first.story_cluster_id = second.story_cluster_id = story.id
+        await session.commit()
+
+        thread = await _add(session, article_id, writer)
+        await _add(session, article_id, writer, thread_id=thread, language="hi")
+        await _add(session, article_id, writer, thread_id=thread, status="held")
+        gone = await _add(session, second.id, writer, status="deleted", body="")
+        await _add(session, second.id, writer, thread_id=gone)
+        hidden = await _add(session, second.id, writer, status="removed")
+        await _add(session, second.id, writer, thread_id=hidden)
+
+        async def counts() -> dict[int, int | None]:
+            page = (await client.get("/v1/articles", params={"languages": "en"})).json()
+            return {item["id"]: item["comment_count"] for item in page["items"]}
+
+        assert await counts() == {article_id: 3, second.id: 3, alone.id: 0}
+        discover = (await client.get("/v1/discover", params={"view": "top"})).json()["items"]
+        assert {item["article"]["comment_count"] for item in discover} == {3, 0}
+        on_story = await _read(client, f"/v1/stories/{story.id}/comments")
+        assert on_story["total"] == 3
+        assert (await _read(client, f"/v1/articles/{article_id}/comments"))["total"] == 2
+        assert (await _read(client, f"/v1/comments/{thread}/replies"))["total"] is None
+
+        await session.execute(
+            update(FeatureFlag).where(FeatureFlag.key == "comments").values(enabled=False)
+        )
+        await session.commit()
+        assert set((await counts()).values()) == {None}
+
+
 class TestCleanBody:
     def test_tidies_without_changing_words(self) -> None:
         assert clean_body("  One\r\n\r\n\r\n \nTwo  ") == "One\n\nTwo"

@@ -10,15 +10,29 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, and_, delete, func, or_, select, tuple_
+from sqlalchemy import (
+    ColumnElement,
+    Select,
+    and_,
+    case,
+    delete,
+    exists,
+    func,
+    or_,
+    select,
+    true,
+    tuple_,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.orm import defer
+from sqlalchemy.orm import aliased, defer
 
 from justnews_core.language import tsvector_config
 from justnews_core.models import (
     Article,
     ArticleTopic,
+    Comment,
     Edition,
+    FeatureFlag,
     InteractionEvent,
     Source,
     StoryCluster,
@@ -49,10 +63,10 @@ class ClusterCoverage:
     last_seen_at: datetime
     #: A few of the outlets covering the story, most trusted first - the
     #: favicons on a Discover card's "26 sources" line. Empty until
-    #: `attach_outlets` fills it; `sources` is the full count either way.
+    #: `attach_card_details` fills it; `sources` is the full count either way.
     outlets: tuple[Outlet, ...] = ()
     #: Which languages the story is reported in, the most-covered first - a
-    #: card's "also in हिन्दी, Español". Filled by `attach_outlets` for
+    #: card's "also in हिन्दी, Español". Filled by `attach_card_details` for
     #: stories in more than one language; empty otherwise.
     language_codes: tuple[str, ...] = ()
 
@@ -102,6 +116,10 @@ class ArticleRow:
     # have a single source, and `coverage.sources == 1` says that honestly
     # rather than the caller having to guess it from an id.
     coverage: ClusterCoverage | None = None
+    #: Comments and replies on the article's story, or on the article alone
+    #: when it is in none. Filled by `attach_card_details`; `None` anywhere
+    #: else, and everywhere while comments are switched off.
+    comment_count: int | None = None
 
     @classmethod
     def from_pair(cls, article: Article, source: Source) -> ArticleRow:
@@ -983,7 +1001,73 @@ async def list_all_sources(session: AsyncSession) -> list[Source]:
 OUTLETS_PER_STORY = 3
 
 
-async def attach_outlets(session: AsyncSession, rows: list[ArticleRow]) -> list[ArticleRow]:
+async def attach_card_details(session: AsyncSession, rows: list[ArticleRow]) -> list[ArticleRow]:
+    """The same rows with what only a card shows: a few of the story's
+    outlets, and how many comments it has."""
+    return await _attach_comment_counts(session, await _attach_outlets(session, rows))
+
+
+async def _attach_comment_counts(session: AsyncSession, rows: list[ArticleRow]) -> list[ArticleRow]:
+    """One statement for the whole page, the switch included: every feed page
+    waits for this, and the database is an ocean away."""
+    if not rows:
+        return rows
+    stories = {row.story_cluster_id for row in rows if row.story_cluster_id is not None}
+    alone = {row.id for row in rows if row.story_cluster_id is None}
+    counted = (
+        select(
+            Article.story_cluster_id.label("story_id"),
+            case((Article.story_cluster_id.is_(None), Article.id)).label("alone_id"),
+            func.count().label("comments"),
+        )
+        .select_from(Comment)
+        .join(Article, Article.id == Comment.article_id)
+        .where(
+            or_(Article.story_cluster_id.in_(stories), Article.id.in_(alone)),
+            Article.removed_at.is_(None),
+            shown_comment(),
+        )
+        .group_by("story_id", "alone_id")
+        .subquery()
+    )
+    found = (
+        await session.execute(
+            select(counted.c.story_id, counted.c.alone_id, counted.c.comments)
+            .select_from(FeatureFlag)
+            .outerjoin(counted, true())
+            .where(FeatureFlag.key == "comments", FeatureFlag.enabled)
+        )
+    ).all()
+    if not found:
+        return rows
+    counts = {(story_id, alone_id): number for story_id, alone_id, number in found}
+    return [
+        replace(
+            row,
+            comment_count=counts.get(
+                (row.story_cluster_id, None if row.story_cluster_id is not None else row.id), 0
+            ),
+        )
+        for row in rows
+    ]
+
+
+def shown_comment() -> ColumnElement[bool]:
+    """A comment or reply that readers can see. Holding or removing the
+    comment that started a thread hides the replies under it."""
+    thread = aliased(Comment)
+    return and_(
+        Comment.status == "visible",
+        or_(
+            Comment.thread_id.is_(None),
+            exists().where(
+                thread.id == Comment.thread_id, thread.status.in_(("visible", "deleted"))
+            ),
+        ),
+    )
+
+
+async def _attach_outlets(session: AsyncSession, rows: list[ArticleRow]) -> list[ArticleRow]:
     """The same rows, each clustered one carrying up to three of its story's
     outlets - one query for the whole page, not one per card.
 

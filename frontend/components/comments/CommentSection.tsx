@@ -57,6 +57,7 @@ export function CommentSection({
   const [items, setItems] = useState<CommentView[]>([]);
   const [next, setNext] = useState<string | null>(null);
   const [others, setOthers] = useState<OtherLanguage[]>([]);
+  const [total, setTotal] = useState(0);
   const [viewer, setViewer] = useState<CommentViewer | null>(null);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<MessageKey | null>(null);
@@ -103,6 +104,7 @@ export function CommentSection({
       setItems([...mine, ...first.items]);
       setNext(first.next_cursor);
       setOthers(first.other_languages);
+      setTotal(first.total ?? 0);
       setViewer(reader);
       setSort(nextSort);
       setGeneration((current) => current + 1);
@@ -173,6 +175,7 @@ export function CommentSection({
         replyToId,
       });
       if (outcome.ok) {
+        if (outcome.data.status === "visible") setTotal((current) => current + 1);
         setViewer(
           (current) => current && { ...current, comments: [outcome.data, ...current.comments] },
         );
@@ -201,6 +204,7 @@ export function CommentSection({
       own: new Map(viewer?.comments.map((comment) => [comment.id, comment])),
       liked: new Set(viewer?.likedIds),
       post,
+      onDeleted: () => setTotal((current) => Math.max(0, current - 1)),
     }),
     [locale, languages, viewer, path, post],
   );
@@ -214,7 +218,15 @@ export function CommentSection({
     >
       {(state === "ready" || state === "failed") && (
         <div className="comments__head">
-          <h2 id="comments-heading">{t(locale, "comments.heading")}</h2>
+          <h2 id="comments-heading">
+            {t(locale, "comments.heading")}
+            {total > 0 && (
+              <span className="comments__total">
+                {" "}
+                {new Intl.NumberFormat(locale).format(total)}
+              </span>
+            )}
+          </h2>
           {items.length > 1 && (
             <div className="comments__sort" role="group" aria-label={t(locale, "comments.sort")}>
               {(["top", "newest"] as const).map((option) => (

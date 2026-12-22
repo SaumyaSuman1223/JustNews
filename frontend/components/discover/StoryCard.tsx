@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 
 import { OutletIcon, originOf } from "@/components/discover/OutletIcon";
-import { ExternalIcon, HeartIcon, MoreIcon, ShareIcon } from "@/components/icons";
+import { CommentIcon, ExternalIcon, HeartIcon, MoreIcon, ShareIcon } from "@/components/icons";
 import type { Article } from "@/lib/api";
 import type { DiscoverItem } from "@/lib/discoverView";
 import {
@@ -154,6 +154,7 @@ export function StoryCard({
         <div className="story__foot">
           <SourcesLine article={article} locale={locale} />
           <div className="story__actions">
+            <CommentsLink article={article} locale={locale} />
             <SaveHeart
               locale={locale}
               articleId={article.id}
@@ -267,6 +268,32 @@ function SourcesLine({ article, locale }: { article: Article; locale: LocaleCode
   ) : (
     <Link className="sources" href={`/${locale}/source/${encodeURIComponent(article.source_slug)}`}>
       {content}
+    </Link>
+  );
+}
+
+/**
+ * To the story's comments, with how many there are once there are any. On
+ * every card, because one with a single source opens at the publisher and
+ * would otherwise never lead here. Nothing while comments are off.
+ */
+function CommentsLink({ article, locale }: { article: Article; locale: LocaleCode }) {
+  const count = article.comment_count;
+  if (count === null || count === undefined) return null;
+  // The page whose comments the number counts.
+  const page =
+    article.story_cluster_id !== null ? `story/${article.story_cluster_id}` : `a/${article.id}`;
+  const label =
+    count > 0 ? tPlural(locale, "comments.count", count) : t(locale, "comments.heading");
+  return (
+    <Link
+      className="story__action story__comments"
+      href={`/${locale}/${page}#comments`}
+      aria-label={label}
+      title={label}
+    >
+      <CommentIcon />
+      {count > 0 && <span>{new Intl.NumberFormat(locale).format(count)}</span>}
     </Link>
   );
 }

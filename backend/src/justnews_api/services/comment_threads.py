@@ -26,6 +26,8 @@ class CommentPage:
     next_cursor: str | None
     #: (language, count) of what the reader's languages left out.
     other_languages: list[tuple[str, int]]
+    #: Comments and replies in every language. Not counted for a page of replies.
+    total: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,13 +36,19 @@ class OwnActivity:
     liked_ids: list[int]
 
 
-def _page(rows: list[repo.CommentRow], limit: int, others: list[tuple[str, int]]) -> CommentPage:
+def _page(
+    rows: list[repo.CommentRow],
+    limit: int,
+    others: list[tuple[str, int]],
+    total: int | None = None,
+) -> CommentPage:
     items = rows[:limit]
     more = len(rows) > limit
     return CommentPage(
         items=items,
         next_cursor=encode_comment_cursor(items[-1].score, items[-1].id) if more else None,
         other_languages=others,
+        total=total,
     )
 
 
@@ -89,7 +97,7 @@ async def list_threads(
     others = await repo.count_other_languages(
         session, languages=codes, article_ids=article_ids, thread_id=None
     )
-    return _page(rows, limit, others)
+    return _page(rows, limit, others, await repo.count_shown(session, article_ids))
 
 
 async def list_replies(

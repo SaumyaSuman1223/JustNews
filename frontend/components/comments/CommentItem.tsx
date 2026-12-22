@@ -33,6 +33,8 @@ export interface CommentContext {
   needsName: boolean;
   own: ReadonlyMap<number, OwnComment>;
   liked: ReadonlySet<number>;
+  /** One that everyone could see is gone. */
+  onDeleted: () => void;
   /** Posts a comment, choosing a name first if one is given. */
   post: (
     articleId: number,
@@ -174,6 +176,7 @@ export function CommentItem({
       return;
     }
     setComment((current) => ({ ...current, deleted: true, body: "", author_name: null }));
+    if (!own || own.status === "visible") context.onDeleted();
     setMode("view");
     requestAnimationFrame(() => line.current?.focus());
   }

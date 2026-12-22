@@ -1,7 +1,7 @@
 # Comments and replies: plan
 
 **Status:** approved 2026-12-22, with the recommended choice on all three
-decisions. Steps 1 to 4 are built.
+decisions. Steps 1 to 5 are built.
 
 The goal is a comment section under each headline, with replies, as on
 YouTube. The roadmap says "no comments", because of moderation across countries
@@ -11,6 +11,9 @@ is shaped around that risk: moderation ships before posting does.
 ## What a reader sees
 
 - A comment count on story and article pages, and the thread below the story.
+- A comment button on every Discover card, with the count once there is one. A
+  story with a single source opens at its publisher, so without the button its
+  readers would never reach the comments.
 - Anyone can read. Posting, replying, liking and reporting need sign-in.
 - **Two levels, as on YouTube.** Replies sit under the comment that started the
   thread. Replying to a reply adds to the same thread and names the person.
@@ -113,8 +116,8 @@ Each step is one pull request that can go live alone, behind the switch.
 3. Posting, replying, editing, deleting, likes.
 4. The comment section on story and article pages: phone, desktop, dark, three
    languages, keyboard and screen reader.
-5. Two parts: export, deletion, the rules page and the privacy text (built);
-   then a comment button with its count on every card.
+5. Two parts: export, deletion, the rules page and the privacy text; then a
+   comment button with its count on every card.
 6. Switch on for you alone, then for everyone.
 
 ## What it costs

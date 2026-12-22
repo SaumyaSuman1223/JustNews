@@ -243,7 +243,7 @@ async def rank(session: AsyncSession, request: RankRequest) -> RankedPage:
         session, [pooled[p.index].article_id for _at, p in page]
     )
     served = [(at, p) for at, p in page if pooled[p.index].article_id in rows]
-    articles = await content_repo.attach_outlets(
+    articles = await content_repo.attach_card_details(
         session, [rows[pooled[p.index].article_id] for _at, p in served]
     )
     items = [

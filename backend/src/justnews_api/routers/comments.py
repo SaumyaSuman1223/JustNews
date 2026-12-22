@@ -121,6 +121,8 @@ class CommentPageOut(BaseModel):
     next_cursor: str | None
     #: What was left out because the reader did not ask for its language.
     other_languages: list[LanguageCountOut]
+    #: Comments and replies in every language; null for a page of replies.
+    total: int | None = None
 
 
 class OwnActivityOut(BaseModel):
@@ -147,6 +149,7 @@ def _page_out(page: threads.CommentPage) -> dict[str, Any]:
             LanguageCountOut(language=language, count=count)
             for language, count in page.other_languages
         ],
+        total=page.total,
     ).model_dump(mode="json")
 
 
