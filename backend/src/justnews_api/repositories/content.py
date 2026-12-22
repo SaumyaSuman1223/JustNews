@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, delete, func, select, tuple_
+from sqlalchemy import Select, and_, delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
@@ -357,17 +357,26 @@ def _search_predicates(
     a total that counts something different from what the page lists is worse
     than no total at all.
 
-    The text-search configuration is a single language's: the reader's, when
-    exactly one was requested, so stemming matches how the matching articles
-    were indexed; ``simple`` (no stemming, literal tokens) otherwise, which
-    still matches exact words correctly across languages.
+    Each language's articles are matched with the query stemmed as that
+    language, which is how they were indexed. One query for all of them finds
+    only words that happen to be their own stem: "Nvidia" is indexed as
+    "nvidi" in Spanish, so a reader of English and Spanish got no Spanish.
+    With no language given, ``simple`` matches literal words.
     """
-    config = tsvector_config(languages[0]) if languages and len(languages) == 1 else "simple"
+
+    def matches(config: str) -> Any:
+        return Article.search_vector.op("@@")(func.websearch_to_tsquery(config, query_text))
+
     predicates: list[Any] = [
-        Article.search_vector.op("@@")(func.websearch_to_tsquery(config, query_text))
+        or_(
+            *(
+                and_(Article.language == language, matches(tsvector_config(language)))
+                for language in languages
+            )
+        )
+        if languages
+        else matches("simple")
     ]
-    if languages:
-        predicates.append(Article.language.in_(languages))
     if topic_id:
         # The same containment the topic feed uses, so "search within a topic"
         # and "browse that topic" cannot disagree about what is in it.

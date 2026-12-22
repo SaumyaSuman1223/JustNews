@@ -2473,6 +2473,7 @@ a.card__source,
   }
 
   .search-filter select,
+  .search-filter input,
   .rail-link-button {
     min-block-size: 2.75rem;
   }
@@ -4093,7 +4094,8 @@ span.paper__pageref {
   color: var(--text-muted);
 }
 
-.search-filter select {
+.search-filter select,
+.search-filter input {
   font: inherit;
   color: var(--text);
   background: var(--surface);
@@ -4101,6 +4103,10 @@ span.paper__pageref {
   border-radius: var(--radius);
   padding: var(--space-1) var(--space-2);
   max-inline-size: 14rem;
+}
+
+.search-filter input::placeholder {
+  color: var(--text-muted);
 }
 
 .search-recent {

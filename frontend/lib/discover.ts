@@ -29,6 +29,15 @@ type ApiReason = {
   topic_id?: string | null;
 };
 
+/** The languages a reader has said they read: the account's when it has
+ * some, "Read in" otherwise. Empty when they have said nothing. */
+export async function chosenLanguages(
+  profile: { preferred_languages?: string[] } | null,
+): Promise<string[]> {
+  if (profile?.preferred_languages?.length) return profile.preferred_languages;
+  return parseReadingLanguages((await cookies()).get(READING_LANGUAGES_COOKIE)?.value);
+}
+
 /** Who is reading, resolved once per request (getSession and getMe are
  * deduped per request - see lib/session.ts). */
 export async function discoverReader(locale: LocaleCode) {
@@ -38,11 +47,7 @@ export async function discoverReader(locale: LocaleCode) {
   const profile = auth ? await getMe(auth) : null;
   const store = await cookies();
   const consented = await hasAnalyticsConsent();
-  // The account's languages when it has some; "Read in" otherwise; the
-  // interface language when the reader has said nothing.
-  const chosen = profile?.preferred_languages?.length
-    ? profile.preferred_languages
-    : parseReadingLanguages(store.get(READING_LANGUAGES_COOKIE)?.value);
+  const chosen = await chosenLanguages(profile);
   return {
     auth,
     sessionId,

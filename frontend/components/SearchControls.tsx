@@ -232,18 +232,28 @@ export function SearchControls({
 
           <label className="search-filter">
             <span>{t(locale, "search.filter.source")}</span>
-            <select
+            {/* Typed, not scrolled: there are hundreds. Submits when what is
+                in the box is a source's name, or when it is cleared. */}
+            <input
+              type="text"
               name="source"
+              list="search-sources"
+              key={source}
               defaultValue={source}
-              onChange={() => form.current?.requestSubmit()}
-            >
-              <option value="">{t(locale, "search.filter.anySource")}</option>
+              placeholder={t(locale, "search.filter.anySource")}
+              autoComplete="off"
+              onChange={(event) => {
+                const { value } = event.target;
+                if (value === "" || sources.some((item) => item.name === value)) {
+                  form.current?.requestSubmit();
+                }
+              }}
+            />
+            <datalist id="search-sources">
               {sources.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.name}
-                </option>
+                <option key={item.id} value={item.name} />
               ))}
-            </select>
+            </datalist>
           </label>
 
           <label className="search-filter">
