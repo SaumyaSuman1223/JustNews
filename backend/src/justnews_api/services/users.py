@@ -7,6 +7,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from justnews_api.repositories import comments as comments_repo
 from justnews_api.repositories import follows as follows_repo
 from justnews_api.repositories import interactions as interactions_repo
 from justnews_api.repositories import saves as saves_repo
@@ -68,6 +69,11 @@ class UserDataExport:
     source_follows: list[dict[str, Any]]
     story_follows: list[dict[str, Any]]
     history: list[dict[str, Any]]
+    #: Null for a reader who never chose a name to comment under.
+    comment_author: dict[str, Any] | None
+    comments: list[dict[str, Any]]
+    comment_likes: list[dict[str, Any]]
+    comment_reports: list[dict[str, Any]]
 
 
 async def export_user_data(session: AsyncSession, user_id: UUID) -> UserDataExport:
@@ -84,6 +90,10 @@ async def export_user_data(session: AsyncSession, user_id: UUID) -> UserDataExpo
     history = await interactions_repo.list_history(
         session, user_id, limit=EXPORT_ROW_LIMIT, before_viewed_at=None, before_id=None
     )
+    author = await comments_repo.get_author(session, user_id)
+    comments = await comments_repo.comments_by(session, user_id, limit=EXPORT_ROW_LIMIT)
+    likes = await comments_repo.likes_by(session, user_id, limit=EXPORT_ROW_LIMIT)
+    reports = await comments_repo.reports_by(session, user_id, limit=EXPORT_ROW_LIMIT)
     return UserDataExport(
         profile={
             "id": str(profile.id) if profile else str(user_id),
@@ -108,6 +118,40 @@ async def export_user_data(session: AsyncSession, user_id: UUID) -> UserDataExpo
         history=[
             {"article_id": row.article_id, "viewed_at": _iso(row.viewed_at)} for row in history
         ],
+        comment_author=(
+            {
+                "display_name": author.display_name,
+                "created_at": _iso(author.created_at),
+                "blocked_at": _iso(author.blocked_at) if author.blocked_at else None,
+            }
+            if author
+            else None
+        ),
+        comments=[
+            {
+                "id": row.id,
+                "article_id": row.article_id,
+                "reply_to_id": row.reply_to_id,
+                "body": row.body,
+                "language": row.language,
+                "status": row.status,
+                "held_for": row.held_for,
+                "created_at": _iso(row.created_at),
+                "edited_at": _iso(row.edited_at) if row.edited_at else None,
+            }
+            for row in comments
+        ],
+        comment_likes=[
+            {"comment_id": row.comment_id, "liked_at": _iso(row.created_at)} for row in likes
+        ],
+        comment_reports=[
+            {
+                "comment_id": row.comment_id,
+                "reason": row.reason,
+                "reported_at": _iso(row.created_at),
+            }
+            for row in reports
+        ],
     )
 
 
@@ -121,9 +165,15 @@ async def delete_account(session: AsyncSession, user_id: UUID) -> None:
     impression and interaction event already logged - retained, but no longer
     attributable to anyone.
 
+    What they wrote goes too. The cascade alone would keep the text of their
+    comments with the name taken off, so it is emptied first, with the author
+    locked so that a comment being posted at that moment cannot slip through.
+
     The Supabase auth account itself is untouched - that needs the service
     role key, which this API does not hold. A reader who deletes their data
     here still needs to delete their Supabase account separately; documented
     as a known gap, not silently pretended away.
     """
+    await comments_repo.lock_author(session, user_id)
+    await comments_repo.erase_comments(session, user_id)
     await repo.delete_profile(session, user_id)

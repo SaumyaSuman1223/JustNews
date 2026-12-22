@@ -224,9 +224,32 @@ const en = {
 
   "account.delete": "Delete my account",
   "account.delete.warning":
-    "This removes your saves, follows and profile permanently. Your reading history is kept but no longer linked to you. This cannot be undone.",
+    "This permanently removes your profile, saves and follows, and the text of any comments you wrote. Your reading history is kept but no longer linked to you. This cannot be undone.",
   "account.delete.confirm": "Yes, delete everything",
   "account.delete.pending": "Deleting…",
+  "rules.heading": "Comment rules",
+  "rules.intro": "Short, and the same for everyone.",
+  "rules.welcome.title": "Say what you think",
+  "rules.welcome.body":
+    "Disagree with the story, the outlet or another reader. Criticising people in power is welcome. Argue with what was said, not with who said it.",
+  "rules.removed.title": "What we remove",
+  "rules.removed.spam": "Spam and advertising",
+  "rules.removed.abuse": "Insults, threats and harassment",
+  "rules.removed.hate":
+    "Hate against people for who they are, such as their religion, caste, ethnicity, gender, sexuality or disability",
+  "rules.removed.false": "False claims presented as fact",
+  "rules.removed.private": "Someone's private details, such as a phone number or home address",
+  "rules.removed.illegal": "Anything against the law",
+  "rules.review.title": "When a comment waits",
+  "rules.review.body":
+    "A person checks your comments until one has been approved. After that they appear at once, unless one has a link, repeats something you wrote before or contains a word on our list. A comment that several readers report is hidden until a person has looked at it.",
+  "rules.appeal.title": "If yours is removed",
+  "rules.appeal.body":
+    "You can still see it, marked as removed. Someone who keeps breaking these rules can lose the right to comment. If you think we got it wrong, tell us with “Send feedback”.",
+  "rules.yours.title": "Your words stay yours",
+  "rules.yours.body":
+    "Other readers see the name you chose, never your email. You can edit a comment for 15 minutes and delete it at any time. Deleting your account deletes the text of everything you wrote here.",
+  "account.delete.failed": "Your account was not deleted. Try again.",
   "account.delete.cancel": "Cancel",
 
   "onboarding.heading": "Get set up",
@@ -797,9 +820,32 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
 
     "account.delete": "Eliminar mi cuenta",
     "account.delete.warning":
-      "Esto elimina permanentemente tus guardados, tus seguimientos y tu perfil. Tu historial de lectura se conserva, pero deja de estar vinculado a ti. Esto no se puede deshacer.",
+      "Esto elimina para siempre tu perfil, tus guardados, tus seguimientos y el texto de los comentarios que hayas escrito. Tu historial de lectura se conserva, pero deja de estar vinculado a ti. Esto no se puede deshacer.",
     "account.delete.confirm": "Sí, eliminarlo todo",
     "account.delete.pending": "Eliminando…",
+    "rules.heading": "Normas de los comentarios",
+    "rules.intro": "Pocas, y las mismas para todo el mundo.",
+    "rules.welcome.title": "Di lo que piensas",
+    "rules.welcome.body":
+      "Puedes discrepar de la noticia, del medio o de otra persona. Criticar a quien tiene poder es bienvenido. Discute lo que se dijo, no a quien lo dijo.",
+    "rules.removed.title": "Qué retiramos",
+    "rules.removed.spam": "Spam y publicidad",
+    "rules.removed.abuse": "Insultos, amenazas y acoso",
+    "rules.removed.hate":
+      "Odio contra personas por lo que son: su religión, casta, etnia, género, sexualidad o discapacidad, entre otras",
+    "rules.removed.false": "Afirmaciones falsas presentadas como hechos",
+    "rules.removed.private": "Datos privados de alguien, como su teléfono o su domicilio",
+    "rules.removed.illegal": "Todo lo que sea ilegal",
+    "rules.review.title": "Cuándo espera un comentario",
+    "rules.review.body":
+      "Una persona revisa tus comentarios hasta que se aprueba uno. Después aparecen al momento, salvo que tengan un enlace, repitan algo que ya escribiste o contengan una palabra de nuestra lista. Si varias personas denuncian un comentario, se oculta hasta que alguien lo revise.",
+    "rules.appeal.title": "Si retiramos el tuyo",
+    "rules.appeal.body":
+      "Seguirás viéndolo, marcado como retirado. Quien incumpla estas normas una y otra vez puede perder el derecho a comentar. Si crees que nos equivocamos, dínoslo en «Enviar comentarios».",
+    "rules.yours.title": "Tus palabras son tuyas",
+    "rules.yours.body":
+      "Los demás ven el nombre que elegiste, nunca tu correo. Puedes editar un comentario durante 15 minutos y eliminarlo cuando quieras. Al eliminar tu cuenta se borra el texto de todo lo que escribiste aquí.",
+    "account.delete.failed": "Tu cuenta no se ha eliminado. Inténtalo de nuevo.",
     "account.delete.cancel": "Cancelar",
 
     "onboarding.heading": "Vamos a configurarlo",
@@ -1368,9 +1414,32 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
 
     "account.delete": "मेरा खाता हटाएँ",
     "account.delete.warning":
-      "इससे आपके सहेजे गए लेख, फ़ॉलो और प्रोफ़ाइल हमेशा के लिए हट जाते हैं। आपका पढ़ने का इतिहास रखा जाता है, पर उसका आपसे कोई नाता नहीं रहता। यह वापस नहीं किया जा सकता।",
+      "इससे आपकी प्रोफ़ाइल, सहेजे गए लेख, फ़ॉलो और आपकी लिखी टिप्पणियों का पाठ हमेशा के लिए हट जाता है। आपका पढ़ने का इतिहास रखा जाता है, पर उसका आपसे कोई नाता नहीं रहता। यह वापस नहीं किया जा सकता।",
     "account.delete.confirm": "हाँ, सब कुछ हटाएँ",
     "account.delete.pending": "हटाया जा रहा है…",
+    "rules.heading": "टिप्पणी के नियम",
+    "rules.intro": "थोड़े से, और सबके लिए एक जैसे।",
+    "rules.welcome.title": "जो सोचते हैं, कहें",
+    "rules.welcome.body":
+      "ख़बर, प्रकाशक या किसी पाठक से असहमत हो सकते हैं। सत्ता में बैठे लोगों की आलोचना का स्वागत है। बात पर बहस करें, बात कहने वाले पर नहीं।",
+    "rules.removed.title": "हम क्या हटाते हैं",
+    "rules.removed.spam": "स्पैम और विज्ञापन",
+    "rules.removed.abuse": "अपमान, धमकी और उत्पीड़न",
+    "rules.removed.hate":
+      "लोगों से उनकी पहचान की वजह से नफ़रत, जैसे धर्म, जाति, नस्ल, लिंग, यौनिकता या विकलांगता",
+    "rules.removed.false": "झूठे दावे जिन्हें तथ्य की तरह रखा गया हो",
+    "rules.removed.private": "किसी की निजी जानकारी, जैसे फ़ोन नंबर या घर का पता",
+    "rules.removed.illegal": "जो कुछ भी क़ानून के ख़िलाफ़ हो",
+    "rules.review.title": "टिप्पणी कब रुकती है",
+    "rules.review.body":
+      "जब तक आपकी एक टिप्पणी मंज़ूर नहीं होती, कोई व्यक्ति उन्हें जाँचता है। उसके बाद वे तुरंत दिखती हैं, सिवाय उनके जिनमें लिंक हो, जो आपकी पुरानी बात दोहराएँ या जिनमें हमारी सूची का कोई शब्द हो। जिस टिप्पणी की कई पाठक शिकायत करें, वह जाँच होने तक छिपी रहती है।",
+    "rules.appeal.title": "अगर आपकी टिप्पणी हटे",
+    "rules.appeal.body":
+      "वह आपको दिखती रहेगी, हटाई गई के निशान के साथ। जो बार-बार नियम तोड़े, उसका टिप्पणी करने का अधिकार जा सकता है। अगर आपको लगे कि हमसे ग़लती हुई, तो “प्रतिक्रिया भेजें” से बताएँ।",
+    "rules.yours.title": "आपके शब्द आपके हैं",
+    "rules.yours.body":
+      "दूसरे पाठकों को आपका चुना हुआ नाम दिखता है, ईमेल कभी नहीं। टिप्पणी को 15 मिनट तक बदला जा सकता है और कभी भी हटाया जा सकता है। खाता हटाने पर यहाँ लिखी आपकी हर बात का पाठ मिट जाता है।",
+    "account.delete.failed": "आपका खाता नहीं हटा। फिर कोशिश करें।",
     "account.delete.cancel": "रहने दें",
 
     "onboarding.heading": "शुरू करते हैं",

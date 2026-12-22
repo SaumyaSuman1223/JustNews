@@ -69,6 +69,13 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         browsing-session id instead of an account.
       </p>
       <p>
+        If you comment, we store the public name you chose, the text and language of each comment,
+        when you wrote and edited it, whether it is visible, waiting for review or removed, which
+        comments you liked, and which you reported and why. Anyone can read your visible comments
+        and the name beside them. Your email address and the name on your sign-in account are never
+        shown.
+      </p>
+      <p>
         We do not store your email address outside our authentication provider, and we never put it
         in application logs - only an internal id.
       </p>
@@ -100,10 +107,11 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
       <h2>How long we keep it</h2>
       <p>
         Article metadata is kept for 90 days after publication, then removed, unless a reader has
-        saved the article. Your saves and follows persist until you remove them or delete your
-        account. Interaction logs (impressions, clicks) persist for measurement and, in later
-        stages, for improving what the feed shows you - deleting your account anonymises these
-        rather than deleting them outright, described below.
+        saved the article or commented on it. Your comments stay until you delete them or your
+        account; one we removed goes with its article. Your saves and follows persist until you
+        remove them or delete your account. Interaction logs (impressions, clicks) persist for
+        measurement and, in later stages, for improving what the feed shows you - deleting your
+        account anonymises these rather than deleting them outright, described below.
       </p>
 
       <h2>Who can see it</h2>
@@ -113,6 +121,12 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
         aggregate, cross-account statistics (how many people read a story, click-through rates by
         surface) and can moderate individual articles; every administrative action is logged with
         who did it and when.
+      </p>
+      <p>
+        Administrators can also read comments that are waiting for review or were removed, together
+        with the reasons readers gave for reporting them, and decide what happens to them. We never
+        tell the writer who reported a comment. The log of those decisions holds ids and never the
+        text.
       </p>
 
       <h2>Your rights</h2>
@@ -126,10 +140,12 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
           <strong>Export</strong> everything described above, as a single file.
         </li>
         <li>
-          <strong>Delete your account</strong>, which removes your saves, follows and profile
-          permanently, and anonymises your interaction history - it stops being linked to you, but
-          is not deleted outright, since it also represents aggregate product measurement that does
-          not belong to any one person once identity is removed.
+          <strong>Delete your account</strong>, which removes your saves, follows, likes, public
+          name and profile permanently, and the text of every comment you wrote. Where other people
+          replied, an empty &ldquo;Comment deleted&rdquo; stays in its place. It also anonymises
+          your interaction history - it stops being linked to you, but is not deleted outright,
+          since it also represents aggregate product measurement that does not belong to any one
+          person once identity is removed.
         </li>
       </ul>
       <p>

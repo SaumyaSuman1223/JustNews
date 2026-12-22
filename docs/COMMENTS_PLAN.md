@@ -92,8 +92,10 @@ slang and mixed Hindi-English, where help is needed most.
 ## Privacy and law
 
 - Export includes a reader's comments, likes and reports.
-- Deleting an account deletes the text of its comments. Threads keep an empty
-  "Comment deleted".
+- Deleting an account deletes the text of its comments, held and removed ones
+  included. Threads keep an empty "Comment deleted". It also forgets a block:
+  someone blocked can start over, but as a new writer whose comments all wait
+  for review until one is approved.
 - The privacy page is updated, and a short page of comment rules added, in all
   three languages.
 - **To check before opening to the public:** the duties the EU Digital Services
@@ -111,8 +113,8 @@ Each step is one pull request that can go live alone, behind the switch.
 3. Posting, replying, editing, deleting, likes.
 4. The comment section on story and article pages: phone, desktop, dark, three
    languages, keyboard and screen reader.
-5. Counts on cards, export and deletion, the rules page. Until this is done,
-   deleting an account leaves the text of its comments, so the switch stays off.
+5. Two parts: export, deletion, the rules page and the privacy text (built);
+   then a comment button with its count on every card.
 6. Switch on for you alone, then for everyone.
 
 ## What it costs
