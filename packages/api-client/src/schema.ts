@@ -536,6 +536,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/articles/{article_id}/comments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Comments */
+        get: operations["list_comments_v1_articles__article_id__comments_get"];
+        put?: never;
+        /** Post Comment */
+        post: operations["post_comment_v1_articles__article_id__comments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/articles/{article_id}/comments/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Own Comments */
+        get: operations["list_own_comments_v1_articles__article_id__comments_mine_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/articles/{article_id}/topics": {
         parameters: {
             query?: never;
@@ -626,6 +661,59 @@ export interface paths {
          *     came from - see services.interactions.report_click.
          */
         post: operations["report_any_click_v1_clicks_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/comments/{comment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete Comment */
+        delete: operations["delete_comment_v1_comments__comment_id__delete"];
+        options?: never;
+        head?: never;
+        /** Edit Comment */
+        patch: operations["edit_comment_v1_comments__comment_id__patch"];
+        trace?: never;
+    };
+    "/v1/comments/{comment_id}/like": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Like Comment */
+        put: operations["like_comment_v1_comments__comment_id__like_put"];
+        post?: never;
+        /** Unlike Comment */
+        delete: operations["unlike_comment_v1_comments__comment_id__like_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/comments/{comment_id}/replies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Replies */
+        get: operations["list_replies_v1_comments__comment_id__replies_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -1788,10 +1876,63 @@ export interface components {
             /** Status */
             status: string;
         };
+        /** CommentEditIn */
+        CommentEditIn: {
+            /** Body */
+            body: string;
+        };
+        /** CommentIn */
+        CommentIn: {
+            /** Body */
+            body: string;
+            /** Language */
+            language: string;
+            /** Reply To Id */
+            reply_to_id?: number | null;
+        };
         /** CommentNameIn */
         CommentNameIn: {
             /** Display Name */
             display_name: string;
+        };
+        /** CommentOut */
+        CommentOut: {
+            /** Article Id */
+            article_id: number;
+            /** Author Name */
+            author_name: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deleted */
+            deleted: boolean;
+            /** Edited */
+            edited: boolean;
+            /** Id */
+            id: number;
+            /** Language */
+            language: string;
+            /** Like Count */
+            like_count: number;
+            /** Reply Count */
+            reply_count: number;
+            /** Reply To Name */
+            reply_to_name: string | null;
+            /** Thread Id */
+            thread_id: number | null;
+        };
+        /** CommentPageOut */
+        CommentPageOut: {
+            /** Items */
+            items: components["schemas"]["CommentOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+            /** Other Languages */
+            other_languages: components["schemas"]["LanguageCountOut"][];
         };
         /** CommentReportIn */
         CommentReportIn: {
@@ -2224,6 +2365,13 @@ export interface components {
             /** Volume */
             volume: number;
         };
+        /** LanguageCountOut */
+        LanguageCountOut: {
+            /** Count */
+            count: number;
+            /** Language */
+            language: string;
+        };
         /** LanguageCoverageOut */
         LanguageCoverageOut: {
             /** Article Count */
@@ -2354,6 +2502,56 @@ export interface components {
             name: string;
             /** Slug */
             slug: string;
+        };
+        /** OwnActivityOut */
+        OwnActivityOut: {
+            /** Comments */
+            comments: components["schemas"]["OwnCommentOut"][];
+            /** Liked Ids */
+            liked_ids: number[];
+        };
+        /**
+         * OwnCommentOut
+         * @description The writer's own view: `held` and `removed` are told to nobody else.
+         */
+        OwnCommentOut: {
+            /** Article Id */
+            article_id: number;
+            /** Author Name */
+            author_name: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Deleted */
+            deleted: boolean;
+            /**
+             * Editable Until
+             * Format: date-time
+             */
+            editable_until: string;
+            /** Edited */
+            edited: boolean;
+            /** Id */
+            id: number;
+            /** Language */
+            language: string;
+            /** Like Count */
+            like_count: number;
+            /** Reply Count */
+            reply_count: number;
+            /** Reply To Name */
+            reply_to_name: string | null;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "visible" | "held" | "removed";
+            /** Thread Id */
+            thread_id: number | null;
         };
         /** PageOut */
         PageOut: {
@@ -3852,6 +4050,108 @@ export interface operations {
             };
         };
     };
+    list_comments_v1_articles__article_id__comments_get: {
+        parameters: {
+            query: {
+                languages: string;
+                sort?: "top" | "newest";
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPageOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    post_comment_v1_articles__article_id__comments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnCommentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_own_comments_v1_articles__article_id__comments_mine_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                article_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnActivityOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     article_topics_v1_articles__article_id__topics_get: {
         parameters: {
             query?: {
@@ -3974,6 +4274,163 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_comment_v1_comments__comment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edit_comment_v1_comments__comment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CommentEditIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnCommentOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    like_comment_v1_comments__comment_id__like_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    unlike_comment_v1_comments__comment_id__like_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_replies_v1_comments__comment_id__replies_get: {
+        parameters: {
+            query: {
+                languages: string;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                comment_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CommentPageOut"];
+                };
             };
             /** @description Validation Error */
             422: {

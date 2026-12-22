@@ -4,17 +4,18 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import timedelta
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_api.repositories import comments as repo
+from justnews_api.repositories import content as content_repo
 from justnews_api.repositories import flags as flags_repo
 from justnews_api.repositories import users as users_repo
 from justnews_api.services.comment_words import has_listed_word
-from justnews_core.db import set_job
+from justnews_core.db import set_current_user, set_job
 from justnews_core.errors import (
     AuthorizationError,
     ConflictError,
@@ -22,7 +23,8 @@ from justnews_core.errors import (
     QuotaExceededError,
     ValidationError,
 )
-from justnews_core.models import CommentAuthor
+from justnews_core.language import normalise_language_code
+from justnews_core.models import Comment, CommentAuthor
 from justnews_core.text import normalise_text
 
 MIN_NAME_LENGTH = 3
@@ -40,6 +42,10 @@ POST_INTERVAL = timedelta(seconds=15)
 POSTS_PER_DAY = 30
 POSTS_PER_DAY_NEW_ACCOUNT = 5
 NEW_ACCOUNT_AGE = timedelta(days=1)
+
+MAX_BODY_LENGTH = 2000
+EDIT_WINDOW = timedelta(minutes=15)
+_BLANK_LINES = re.compile(r"\n[ \t]*(?:\n[ \t]*)+")
 
 REPORT_REASONS = ("spam", "abuse", "hate", "false", "other")
 #: This many readers reporting a comment hides it until an admin decides.
@@ -104,7 +110,12 @@ async def require_visible_to(session: AsyncSession, user_id: UUID | None) -> Non
     # Unlike other flags, no row means off: this one hides unreviewed text.
     if await flags_repo.is_enabled(session, "comments", default=False):
         return
-    profile = await users_repo.get_profile(session, user_id) if user_id else None
+    profile = None
+    if user_id is not None:
+        # A profile can be read only by its owner, and a public read has not
+        # said who is asking.
+        await set_current_user(session, str(user_id))
+        profile = await users_repo.get_profile(session, user_id)
     if profile is None or profile.role != "admin":
         raise NotFoundError("Comments are not available.")
 
@@ -132,13 +143,15 @@ async def require_may_post(session: AsyncSession, user_id: UUID) -> CommentAutho
     return author
 
 
-async def reason_to_hold(session: AsyncSession, user_id: UUID, body: str) -> str | None:
-    """Why a new comment waits for review, or None to show it at once."""
+async def reason_to_hold(
+    session: AsyncSession, user_id: UUID, body: str, *, editing: int | None = None
+) -> str | None:
+    """Why a comment waits for review, or None to show it at once."""
     if has_listed_word(body):
         return "words"
     if _LINK.search(body):
         return "link"
-    if await repo.has_written(session, user_id, body):
+    if await repo.has_written(session, user_id, body, besides=editing):
         return "repeat"
     # Until one of theirs has been approved, not merely posted.
     if not await repo.has_visible_comment(session, user_id):
@@ -150,9 +163,7 @@ async def report(session: AsyncSession, *, user_id: UUID, comment_id: int, reaso
     if reason not in REPORT_REASONS:
         raise ValidationError(f"reason must be one of {REPORT_REASONS}.")
     await require_visible_to(session, user_id)
-    comment = await repo.get_comment(session, comment_id)
-    if comment is None or comment.status != "visible":
-        raise NotFoundError(f"No comment with id {comment_id}.")
+    comment = await _shown_comment(session, comment_id)
     if comment.author_id == user_id:
         raise ValidationError("You cannot report your own comment.")
     await repo.add_report(session, comment_id=comment_id, user_id=user_id, reason=reason)
@@ -170,3 +181,127 @@ async def report(session: AsyncSession, *, user_id: UUID, comment_id: int, reaso
         locked.held_for = "reports"
         await session.flush()
     await set_job(session, "")
+
+
+def clean_body(raw: str) -> str:
+    """The text as it will be stored: plain, with at most one blank line in a
+    row, and without invisible characters that reorder or hide text. The
+    joiners some Hindi words need are kept."""
+    text = unicodedata.normalize("NFC", raw.replace("\r\n", "\n").replace("\r", "\n"))
+    text = "".join(
+        c
+        for c in text
+        if c in "\n\t" or c in _JOINERS or unicodedata.category(c) not in ("Cc", "Cf", "Cs", "Co")
+    )
+    text = _BLANK_LINES.sub("\n\n", text).strip()
+    # A comment of joiners alone would show as nothing.
+    if not text.strip("\u200c\u200d \n\t") or len(text) > MAX_BODY_LENGTH:
+        raise ValidationError(f"A comment has 1 to {MAX_BODY_LENGTH} characters.")
+    return text
+
+
+async def _shown_comment(session: AsyncSession, comment_id: int) -> Comment:
+    comment = await repo.get_comment(session, comment_id)
+    if comment is None or comment.status != "visible":
+        raise NotFoundError(f"No comment with id {comment_id}.")
+    return comment
+
+
+async def post(
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    article_id: int,
+    body: str,
+    language: str,
+    reply_to_id: int | None,
+) -> repo.CommentRow:
+    await require_visible_to(session, user_id)
+    text = clean_body(body)
+    code = normalise_language_code(language)
+    if code is None:
+        raise ValidationError(f"Not a language code: {language!r}")
+    if await content_repo.get_article(session, article_id) is None:
+        raise NotFoundError(f"No article with id {article_id}.")
+    thread_id = None
+    if reply_to_id is not None:
+        answered = await _shown_comment(session, reply_to_id)
+        if answered.article_id != article_id:
+            raise ValidationError("That comment is on another article.")
+        # Two levels only: answering a reply adds to the same thread.
+        thread_id = answered.thread_id or answered.id
+    await require_may_post(session, user_id)
+    comment = await repo.add_comment(
+        session,
+        article_id=article_id,
+        author_id=user_id,
+        thread_id=thread_id,
+        reply_to_id=reply_to_id,
+        body=text,
+        language=code,
+        held_for=await reason_to_hold(session, user_id, text),
+    )
+    return await _own_row(session, comment.id)
+
+
+async def _own_row(session: AsyncSession, comment_id: int) -> repo.CommentRow:
+    row = await repo.get_own(session, comment_id)
+    if row is None:
+        raise RuntimeError("comment missing straight after it was written")
+    return row
+
+
+async def _lock_own(session: AsyncSession, user_id: UUID, comment_id: int) -> Comment:
+    comment = await repo.get_comment(session, comment_id)
+    # Someone else's is "not found" too: held ones must not be discoverable.
+    if comment is None or comment.author_id != user_id or comment.status == "deleted":
+        raise NotFoundError(f"No comment of yours with id {comment_id}.")
+    locked = await repo.lock_comment(session, comment_id)
+    if locked is None or locked.status == "deleted":
+        raise NotFoundError(f"No comment of yours with id {comment_id}.")
+    return locked
+
+
+async def edit(
+    session: AsyncSession, *, user_id: UUID, comment_id: int, body: str
+) -> repo.CommentRow:
+    await require_visible_to(session, user_id)
+    text = clean_body(body)
+    if not await flags_repo.is_enabled(session, "comments_posting", default=False):
+        raise AuthorizationError("Comments cannot be changed for now.")
+    author = await repo.get_author(session, user_id)
+    if author is None or author.blocked_at is not None:
+        raise AuthorizationError("You can no longer comment.")
+    comment = await _lock_own(session, user_id, comment_id)
+    if comment.status == "removed":
+        raise ConflictError("This comment was removed and cannot be edited.")
+    if datetime.now(UTC) - comment.created_at > EDIT_WINDOW:
+        raise ConflictError("A comment can be edited for 15 minutes.")
+    if text != comment.body:
+        if comment.status == "visible":
+            # Or an approved comment could be turned into anything.
+            held_for = await reason_to_hold(session, user_id, text, editing=comment_id)
+            if held_for is not None:
+                comment.status, comment.held_for = "held", held_for
+        comment.body = text
+        comment.edited_at = datetime.now(UTC)
+        await session.flush()
+    return await _own_row(session, comment_id)
+
+
+async def delete(session: AsyncSession, *, user_id: UUID, comment_id: int) -> None:
+    """Always allowed, blocked or switched off: the text is the writer's. The
+    row stays, empty, so the replies under it still make sense."""
+    comment = await _lock_own(session, user_id, comment_id)
+    comment.status, comment.held_for, comment.body = "deleted", None, ""
+    await session.flush()
+
+
+async def like(session: AsyncSession, *, user_id: UUID, comment_id: int) -> None:
+    await require_visible_to(session, user_id)
+    await _shown_comment(session, comment_id)
+    await repo.add_like(session, comment_id, user_id)
+
+
+async def unlike(session: AsyncSession, *, user_id: UUID, comment_id: int) -> None:
+    await repo.remove_like(session, comment_id, user_id)

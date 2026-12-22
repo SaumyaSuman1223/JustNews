@@ -159,3 +159,28 @@ def decode_feed_cursor(cursor: str) -> FeedCursor:
     if offset < 0 or seed < 0 or len(history) > MAX_CURSOR_HISTORY:
         raise ValidationError("Cursor is not valid.")
     return FeedCursor(as_of=as_of, offset=offset, seed=seed, history=history)
+
+
+_COMMENT_CURSOR_VERSION = 4
+
+
+def encode_comment_cursor(score: int, comment_id: int) -> str:
+    """The last comment's sort key: its likes plus replies, then its id. The
+    score is what it was when that page was read, so a comment that gains a
+    like while a reader pages can appear twice; the web drops the repeat."""
+    payload = {"v": _COMMENT_CURSOR_VERSION, "s": score, "i": comment_id}
+    raw = json.dumps(payload, separators=(",", ":")).encode("utf-8")
+    return base64.urlsafe_b64encode(raw).decode("ascii").rstrip("=")
+
+
+def decode_comment_cursor(cursor: str) -> tuple[int, int]:
+    padding = "=" * (-len(cursor) % 4)
+    try:
+        payload = json.loads(base64.urlsafe_b64decode(cursor + padding))
+        if payload["v"] != _COMMENT_CURSOR_VERSION:
+            raise ValidationError("Cursor is from an incompatible version.")
+        return int(payload["s"]), int(payload["i"])
+    except ValidationError:
+        raise
+    except (KeyError, ValueError, TypeError, binascii.Error, UnicodeDecodeError) as exc:
+        raise ValidationError("Cursor is not valid.") from exc

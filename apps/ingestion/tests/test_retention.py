@@ -16,7 +16,7 @@ from justnews_testing.factories import make_article, make_source, make_topic
 from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from justnews_core.models import Article, ArticleTopic, StoryCluster, UserProfile, UserSave
+from justnews_core.models import Article, ArticleTopic, Comment, StoryCluster, UserProfile, UserSave
 from justnews_core.settings import Settings
 from justnews_ingestion import retention
 
@@ -110,6 +110,22 @@ class TestPrune:
 
         assert result.articles_deleted == 1
         assert await _titles(session) == {"Saved"}
+
+    async def test_an_article_stays_while_people_are_commenting_on_it(
+        self, session: AsyncSession, database: str
+    ) -> None:
+        source = await make_source(session)
+        for title, status in (
+            ("Talked about", "visible"),
+            ("Waiting", "held"),
+            ("Gone", "deleted"),
+        ):
+            article = await make_article(session, source, title=title, published_at=_days_ago(200))
+            body = "" if status == "deleted" else "A comment"
+            session.add(Comment(article_id=article.id, body=body, language="en", status=status))
+        await session.commit()
+        await retention.prune(session, Settings(database_url=database))  # type: ignore[arg-type]
+        assert await _titles(session) == {"Talked about", "Waiting"}
 
     async def test_deletes_nothing_when_saves_are_hidden_from_it(
         self, session: AsyncSession, database: str, restricted: AsyncSession
