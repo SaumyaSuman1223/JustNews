@@ -63,7 +63,30 @@ class TestTop:
             item["article"]["title"]
             for item in (await client.get("/v1/discover", params={"view": "top"})).json()["items"]
         ]
-        assert titles == ["Yesterday's"]
+        # Too few stories in the window to make a page: refilled from further
+        # back, with the recent one still first.
+        assert titles == ["Yesterday's", "Last week's"]
+
+    async def test_a_full_window_is_not_padded_with_old_stories(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _corpus(session, sources=12, per_source=5)
+        source = await make_source(session, slug="slow-desk")
+        await make_article(session, source, title="Last week's", minutes_ago=60 * 24 * 6)
+        await session.commit()
+        page = await client.get("/v1/discover", params={"view": "top", "page_size": 50})
+        assert "Last week's" not in {i["article"]["title"] for i in page.json()["items"]}
+
+    async def test_a_language_with_only_old_stories_is_not_empty(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        source = await make_source(session)
+        await make_article(
+            session, source, title="पुरानी खबर", language="hi", minutes_ago=60 * 24 * 12
+        )
+        await session.commit()
+        page = await client.get("/v1/discover", params={"view": "top", "languages": "hi"})
+        assert [i["article"]["title"] for i in page.json()["items"]] == ["पुरानी खबर"]
 
     async def test_consented_pages_log_real_probabilities_without_repeats(
         self, client: AsyncClient, session: AsyncSession

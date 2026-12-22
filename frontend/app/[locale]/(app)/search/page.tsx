@@ -10,6 +10,7 @@ import { SearchControls } from "@/components/SearchControls";
 import { getAllSources, getMe, getSaves, getTopics, searchArticles, type Article } from "@/lib/api";
 import { getBrowsingSessionId } from "@/lib/browsingSession";
 import { curatedTopicLabel } from "@/lib/curatedTopics";
+import { chosenLanguages } from "@/lib/discover";
 import { viewHref } from "@/lib/discoverView";
 import { getLocale, isLocaleCode, readerLanguages, t, tPlural } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
@@ -52,6 +53,16 @@ export default async function SearchPage({
   const language = lang && isLocaleCode(lang) ? lang : "";
   const dateWindow = date === "day" || date === "week" || date === "month" ? date : "";
   const [topics, sources] = await Promise.all([getTopics(active.code), getAllSources()]);
+  // The box takes a name; links made before it did carry an id. A name no
+  // source has filters by nothing, and the box is shown empty rather than
+  // claiming a filter that is not applied.
+  const wanted = (source ?? "").trim().toLocaleLowerCase(active.code);
+  // Exact before case-blind: "El País" and "EL PAÍS" are two sources.
+  const from = wanted
+    ? (sources.data.find((item) => String(item.id) === wanted || item.name === source?.trim()) ??
+      sources.data.find((item) => item.name.toLocaleLowerCase(active.code) === wanted))
+    : undefined;
+  const sourceId = from ? String(from.id) : "";
 
   return (
     <>
@@ -65,14 +76,14 @@ export default async function SearchPage({
         query={query}
         topic={topic ?? ""}
         language={language}
-        source={source ?? ""}
+        source={from?.name ?? ""}
         date={dateWindow}
         topics={topics.data}
         sources={sources.data}
       />
 
       <Suspense
-        key={`${query}:${topic ?? ""}:${language}:${source ?? ""}:${dateWindow}:${cursor ?? "start"}`}
+        key={`${query}:${topic ?? ""}:${language}:${sourceId}:${dateWindow}:${cursor ?? "start"}`}
         fallback={
           query.length >= 2 ? <FeedSkeleton layout="list" secondaries={0} rows={5} /> : null
         }
@@ -82,7 +93,7 @@ export default async function SearchPage({
           query={query}
           topic={topic ?? ""}
           language={language}
-          source={source ?? ""}
+          source={sourceId}
           date={dateWindow}
           cursor={cursor}
         />
@@ -122,7 +133,7 @@ async function SearchBody({
   // An explicit language filter narrows the reader's own set rather than
   // widening it - picking one is asking for a subset of what they read, and
   // must never reach for a language they did not choose.
-  const languages = language || readerLanguages(profile?.preferred_languages, locale);
+  const languages = language || readerLanguages(await chosenLanguages(profile), locale);
 
   const [results, savedIds] = await Promise.all([
     query.length >= 2

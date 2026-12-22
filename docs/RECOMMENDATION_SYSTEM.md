@@ -53,7 +53,7 @@ Each new article is compared with everything published in the 72 hours around it
 |---|---|---|
 | 1 | Same canonical link | Dropped as a duplicate |
 | 2 | Title fingerprints differ by 3 bits or fewer of 64 | Joins that article's story (syndicated wire copy) |
-| 3 | Vector cosine of 0.86 or more with the nearest article | Joins that article's story (independent reports, in any language) |
+| 3 | Vector cosine of 0.80 or more with the nearest article | Joins that article's story (independent reports, in any language) |
 
 A *story* (`story_clusters`) is only created when a second article joins a first. Each story keeps a running count of its articles, distinct sources, languages and countries. Those counts are what ranking later reads as "how widely is this being reported".
 

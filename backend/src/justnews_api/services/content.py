@@ -19,6 +19,7 @@ from justnews_api.services.perspectives import PerspectiveGroup, group_by_role
 from justnews_core.errors import NotFoundError, ValidationError
 from justnews_core.language import normalise_language_code
 from justnews_core.models import Edition, Source, StoryCluster, Topic
+from justnews_core.text import normalise_text
 
 MAX_PAGE_SIZE = 50
 DEFAULT_PAGE_SIZE = 20
@@ -226,6 +227,103 @@ async def get_across_languages(
         )
         for cluster in clusters
         if headlines.get(cluster.id)
+    ]
+
+
+# A day and a half: yesterday evening's story is still this morning's news.
+BRIEFING_WINDOW = timedelta(hours=36)
+#: Stories scored for the briefing, taken widest first.
+BRIEFING_POOL = 60
+BRIEFING_HEADLINES = 4
+
+
+@dataclass(frozen=True, slots=True)
+class BriefingStory:
+    #: The report that stands for the story, in the reader's language.
+    article: repo.ArticleRow
+    #: How other outlets headlined it, in the reader's languages only.
+    headlines: list[repo.OutletHeadline]
+    #: Every language it is reported in, counted.
+    coverage: list[repo.LanguageCoverage]
+
+
+def briefing_score(cluster: StoryCluster, *, now: datetime, comparable: bool = False) -> float:
+    """How much a story belongs in the briefing: how many newsrooms chose to
+    report it and in how many languages, halved for every twelve hours since
+    it was last added to. Logarithmic, so ten outlets do not outweigh two by
+    five times. `comparable` - a second headline in the reader's languages to
+    set beside the first - helps, but a big story told once still beats a
+    small one told twice. Nothing else about the reader enters."""
+    age_hours = max((now - cluster.last_seen_at).total_seconds() / 3600, 0.0)
+    breadth = math.log(1 + cluster.source_count) + 0.5 * math.log(max(cluster.language_count, 1))
+    return (breadth + (0.5 if comparable else 0.0)) * math.exp2(-age_hours / 12.0)
+
+
+def choose_headlines(
+    headlines: list[repo.OutletHeadline], *, lead: repo.OutletHeadline, limit: int
+) -> list[repo.OutletHeadline]:
+    """The headlines set beside the lead's: one in each of the reader's other
+    languages before a second in any, and never the same words twice - wire
+    copy run by three outlets is one headline, not a comparison."""
+    said = {normalise_text(lead.title).casefold()}
+    distinct = []
+    for headline in headlines:
+        words = normalise_text(headline.title).casefold()
+        if headline.article_id != lead.article_id and words not in said:
+            said.add(words)
+            distinct.append(headline)
+    heard = {lead.language}
+    first: list[repo.OutletHeadline] = []
+    rest: list[repo.OutletHeadline] = []
+    for headline in distinct:
+        (rest if headline.language in heard else first).append(headline)
+        heard.add(headline.language)
+    return (first + rest)[:limit]
+
+
+async def get_briefing(
+    session: AsyncSession, *, languages: list[str], limit: int, now: datetime | None = None
+) -> list[BriefingStory]:
+    """The few stories most newsrooms are reporting, each with how they put it.
+
+    Finite on purpose: a reader can finish it. `languages` is in the reader's
+    order, and the first one a story is reported in is the one it is told in.
+    """
+    now = now or datetime.now(UTC)
+    clusters = await repo.list_widely_reported(
+        session, languages=languages, since=now - BRIEFING_WINDOW, limit=BRIEFING_POOL
+    )
+    headlines = await repo.outlet_headlines(session, [c.id for c in clusters], languages)
+    clusters.sort(
+        key=lambda c: (
+            -briefing_score(c, now=now, comparable=len(headlines.get(c.id, ())) > 1),
+            c.id,
+        )
+    )
+    ids = [cluster.id for cluster in clusters[:limit]]
+    headlines = {i: headlines[i] for i in ids if i in headlines}
+    coverage = await repo.language_coverage(session, ids)
+    order = {language: index for index, language in enumerate(languages)}
+    leads = {
+        story_id: min(
+            options, key=lambda h: (order[h.language], not h.illustrated, -h.trust, h.article_id)
+        )
+        for story_id, options in headlines.items()
+    }
+    rows = await repo.get_articles_by_id(session, [lead.article_id for lead in leads.values()])
+    articles = {
+        row.story_cluster_id: row for row in await repo.attach_outlets(session, list(rows.values()))
+    }
+    return [
+        BriefingStory(
+            article=articles[story_id],
+            headlines=choose_headlines(
+                headlines[story_id], lead=leads[story_id], limit=BRIEFING_HEADLINES
+            ),
+            coverage=coverage.get(story_id, []),
+        )
+        for story_id in ids
+        if story_id in articles
     ]
 
 

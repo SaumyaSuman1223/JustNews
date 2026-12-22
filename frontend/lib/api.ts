@@ -53,6 +53,7 @@ export type Story = components["schemas"]["StoryOut"];
 export type StoryDetail = components["schemas"]["StoryDetailOut"];
 export type LanguageCoverage = components["schemas"]["LanguageCoverageOut"];
 export type Blindspot = components["schemas"]["BlindspotOut"];
+export type BriefingStory = components["schemas"]["BriefingStoryOut"];
 export type AcrossLanguages = components["schemas"]["AcrossLanguagesOut"];
 export type Edition = components["schemas"]["EditionOut"];
 export type Issue = components["schemas"]["IssueOut"];
@@ -203,6 +204,14 @@ export function getAcrossLanguages(
 ): Promise<Degradable<AcrossLanguages[]>> {
   const query = new URLSearchParams({ languages, limit: String(limit) });
   return get<AcrossLanguages[]>(`/v1/across-languages?${query}`, [], 120);
+}
+
+/** The few stories the most newsrooms are reporting, with how each put it.
+ * `languages` is in the reader's order: the first one a story is reported in
+ * is the one it is told in. */
+export function getBriefing(languages: string, limit = 5): Promise<Degradable<BriefingStory[]>> {
+  const query = new URLSearchParams({ languages, limit: String(limit) });
+  return get<BriefingStory[]>(`/v1/briefing?${query}`, [], 120);
 }
 
 /** Who a Discover page is for, as far as the API needs to know: the account

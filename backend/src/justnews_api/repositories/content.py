@@ -10,8 +10,9 @@ from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
-from sqlalchemy import Select, delete, func, select, tuple_
+from sqlalchemy import Select, and_, delete, func, or_, select, tuple_
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from justnews_core.language import tsvector_config
 from justnews_core.models import (
@@ -356,17 +357,26 @@ def _search_predicates(
     a total that counts something different from what the page lists is worse
     than no total at all.
 
-    The text-search configuration is a single language's: the reader's, when
-    exactly one was requested, so stemming matches how the matching articles
-    were indexed; ``simple`` (no stemming, literal tokens) otherwise, which
-    still matches exact words correctly across languages.
+    Each language's articles are matched with the query stemmed as that
+    language, which is how they were indexed. One query for all of them finds
+    only words that happen to be their own stem: "Nvidia" is indexed as
+    "nvidi" in Spanish, so a reader of English and Spanish got no Spanish.
+    With no language given, ``simple`` matches literal words.
     """
-    config = tsvector_config(languages[0]) if languages and len(languages) == 1 else "simple"
+
+    def matches(config: str) -> Any:
+        return Article.search_vector.op("@@")(func.websearch_to_tsquery(config, query_text))
+
     predicates: list[Any] = [
-        Article.search_vector.op("@@")(func.websearch_to_tsquery(config, query_text))
+        or_(
+            *(
+                and_(Article.language == language, matches(tsvector_config(language)))
+                for language in languages
+            )
+        )
+        if languages
+        else matches("simple")
     ]
-    if languages:
-        predicates.append(Article.language.in_(languages))
     if topic_id:
         # The same containment the topic feed uses, so "search within a topic"
         # and "browse that topic" cannot disagree about what is in it.
@@ -716,6 +726,110 @@ class Headline:
     article_id: int
     title: str
     source_name: str
+
+
+async def list_widely_reported(
+    session: AsyncSession, *, languages: list[str], since: datetime, limit: int
+) -> list[StoryCluster]:
+    """Stories still being reported since `since`, by two outlets or more, with
+    at least one live report in `languages`. Most outlets first."""
+    if not languages:
+        return []
+    readable = (
+        select(Article.story_cluster_id)
+        .where(
+            Article.story_cluster_id.is_not(None),
+            Article.language.in_(languages),
+            Article.published_at >= since,
+            Article.removed_at.is_(None),
+        )
+        .scalar_subquery()
+    )
+    query = (
+        select(StoryCluster)
+        .where(
+            StoryCluster.last_seen_at >= since,
+            StoryCluster.source_count >= 2,
+            StoryCluster.id.in_(readable),
+        )
+        .order_by(
+            StoryCluster.source_count.desc(),
+            StoryCluster.last_seen_at.desc(),
+            StoryCluster.id.desc(),
+        )
+        .limit(limit)
+    )
+    return list((await session.scalars(query)).all())
+
+
+@dataclass(frozen=True, slots=True)
+class OutletHeadline:
+    """How one outlet headlined a story: its latest report on it."""
+
+    story_id: int
+    article_id: int
+    title: str
+    url: str
+    language: str
+    source_name: str
+    source_slug: str
+    country: str | None
+    trust: float
+    illustrated: bool
+
+
+async def outlet_headlines(
+    session: AsyncSession, story_ids: list[int], languages: list[str]
+) -> dict[int, list[OutletHeadline]]:
+    """Per story, each outlet's latest live headline in `languages`, most
+    trusted outlet first. As in `first_headlines`, only languages the reader
+    asked for are ever quoted."""
+    if not story_ids or not languages:
+        return {}
+    latest = (
+        select(
+            Article.id.label("article_id"),
+            func.row_number()
+            .over(
+                partition_by=(Article.story_cluster_id, Article.source_id),
+                order_by=(Article.published_at.desc(), Article.id.desc()),
+            )
+            .label("rank"),
+        )
+        .where(
+            Article.story_cluster_id.in_(story_ids),
+            Article.language.in_(languages),
+            Article.removed_at.is_(None),
+        )
+        .subquery()
+    )
+    rows = await session.execute(
+        select(Article, Source)
+        .join(latest, latest.c.article_id == Article.id)
+        .join(Source, Source.id == Article.source_id)
+        .where(latest.c.rank == 1)
+        .order_by(Source.trust_score.desc(), Article.id)
+        .options(defer(Article.embedding), defer(Article.search_vector))
+    )
+    headlines: dict[int, list[OutletHeadline]] = {}
+    for article, source in rows.tuples().all():
+        if article.story_cluster_id is None:
+            continue
+        headlines.setdefault(article.story_cluster_id, []).append(
+            OutletHeadline(
+                story_id=article.story_cluster_id,
+                article_id=article.id,
+                title=article.title,
+                url=article.url_canonical,
+                language=article.language,
+                source_name=source.name,
+                source_slug=source.slug,
+                country=source.country,
+                trust=source.trust_score,
+                illustrated=bool(article.image_url and article.snippet),
+            )
+        )
+    return headlines
 
 
 async def first_headlines(

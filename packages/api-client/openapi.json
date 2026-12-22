@@ -489,6 +489,37 @@
         "title": "BlindspotOut",
         "type": "object"
       },
+      "BriefingStoryOut": {
+        "properties": {
+          "article": {
+            "$ref": "#/components/schemas/ArticleOut",
+            "description": "The report that stands for the story."
+          },
+          "coverage": {
+            "description": "Every language the story is reported in, counted, most-covered first.",
+            "items": {
+              "$ref": "#/components/schemas/LanguageCoverageOut"
+            },
+            "title": "Coverage",
+            "type": "array"
+          },
+          "headlines": {
+            "description": "How other outlets headlined it - in the reader's languages, never others.",
+            "items": {
+              "$ref": "#/components/schemas/OutletHeadlineOut"
+            },
+            "title": "Headlines",
+            "type": "array"
+          }
+        },
+        "required": [
+          "article",
+          "headlines",
+          "coverage"
+        ],
+        "title": "BriefingStoryOut",
+        "type": "object"
+      },
       "CategoryOut": {
         "properties": {
           "id": {
@@ -1775,6 +1806,58 @@
           "surface"
         ],
         "title": "NotInterestedIn",
+        "type": "object"
+      },
+      "OutletHeadlineOut": {
+        "properties": {
+          "article_id": {
+            "title": "Article Id",
+            "type": "integer"
+          },
+          "country": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The outlet's country, ISO 3166-1 alpha-2.",
+            "title": "Country"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "source_name": {
+            "title": "Source Name",
+            "type": "string"
+          },
+          "source_slug": {
+            "title": "Source Slug",
+            "type": "string"
+          },
+          "title": {
+            "title": "Title",
+            "type": "string"
+          },
+          "url": {
+            "description": "The report at its publisher.",
+            "title": "Url",
+            "type": "string"
+          }
+        },
+        "required": [
+          "article_id",
+          "title",
+          "url",
+          "language",
+          "source_name",
+          "source_slug",
+          "country"
+        ],
+        "title": "OutletHeadlineOut",
         "type": "object"
       },
       "OutletOut": {
@@ -4922,6 +5005,70 @@
           }
         },
         "summary": "Blindspots",
+        "tags": [
+          "content"
+        ]
+      }
+    },
+    "/v1/briefing": {
+      "get": {
+        "description": "The few stories most newsrooms are reporting, and how each put it.\n\nThe same for every reader of the same languages, and nothing is logged:\nit is an editorial list by a stated rule, not a recommendation (ADR 0018).\n\nCache: 120s fresh + 600s stale (ADR 0014).",
+        "operationId": "briefing_v1_briefing_get",
+        "parameters": [
+          {
+            "description": "The reader's languages, first choice first. Headlines come only in these.",
+            "in": "query",
+            "name": "languages",
+            "required": true,
+            "schema": {
+              "description": "The reader's languages, first choice first. Headlines come only in these.",
+              "examples": [
+                "en,hi"
+              ],
+              "title": "Languages",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 5,
+              "maximum": 10,
+              "minimum": 1,
+              "title": "Limit",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/BriefingStoryOut"
+                  },
+                  "title": "Response Briefing V1 Briefing Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Briefing",
         "tags": [
           "content"
         ]

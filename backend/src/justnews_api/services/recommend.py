@@ -59,6 +59,12 @@ WINDOW: dict[View, timedelta] = {
     "top": timedelta(hours=36),
     "topic": timedelta(days=7),
 }
+#: A pool smaller than this is refilled from further back. A quiet night in one
+#: language, or a stalled ingest, used to give its readers an empty page while
+#: last week's reporting sat in the database. Recency still scores: whatever is
+#: new leads, and what is older only fills in behind it.
+MIN_POOL = 60
+WIDER_WINDOWS = (timedelta(days=7), timedelta(days=30))
 #: How far back the articles nearest the reader's profile may come from.
 NEAREST_WINDOW = timedelta(hours=72)
 NEAREST_LIMIT = 150
@@ -356,16 +362,21 @@ async def _candidates(
         if reader.profile is not None and weights.similarity > 0
         else None
     )
-    rows = await repo.window_candidates(
-        session,
-        languages=request.languages,
-        since=as_of - WINDOW[request.view],
-        until=as_of,
-        per_source=PER_SOURCE,
-        limit=POOL_LIMIT,
-        topic_ids=request.topic_ids if request.view == "topic" else None,
-        profile=profile,
-    )
+    base = WINDOW[request.view]
+    rows: list[repo.CandidateRow] = []
+    for window in (base, *(wider for wider in WIDER_WINDOWS if wider > base)):
+        rows = await repo.window_candidates(
+            session,
+            languages=request.languages,
+            since=as_of - window,
+            until=as_of,
+            per_source=PER_SOURCE,
+            limit=POOL_LIMIT,
+            topic_ids=request.topic_ids if request.view == "topic" else None,
+            profile=profile,
+        )
+        if len(rows) >= MIN_POOL:
+            break
     if profile is not None and request.view == "for_you":
         rows += await repo.nearest_candidates(
             session,

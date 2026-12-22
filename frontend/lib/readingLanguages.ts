@@ -12,6 +12,19 @@ import { isLocaleCode, type LocaleCode } from "@/lib/i18n";
  */
 export const READING_LANGUAGES_COOKIE = "jn_read";
 
+/** What to suggest before the reader has said: the page's own language, then
+ * any other of ours their browser asks for, in its order. */
+export function suggestedLanguages(
+  acceptLanguage: string | null,
+  locale: LocaleCode,
+): LocaleCode[] {
+  const asked = (acceptLanguage ?? "")
+    .split(",")
+    .map((part) => part.split(";")[0]?.trim().split("-")[0]?.toLowerCase() ?? "")
+    .filter(isLocaleCode);
+  return [...new Set([locale, ...asked])];
+}
+
 export function parseReadingLanguages(value: string | undefined): LocaleCode[] {
   if (!value) return [];
   const codes: LocaleCode[] = [];

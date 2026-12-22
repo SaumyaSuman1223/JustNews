@@ -25,7 +25,6 @@ import {
   getLocale,
   isLocaleCode,
   locales,
-  readerLanguages,
   t,
   tPlural,
   languageName,
@@ -125,11 +124,12 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
   // languages, never repeating the article itself or the story's other
   // reports already listed above.
   const shown = new Set([article.id, ...related.map((item) => item.id)]);
+  const reader = await discoverReader(active.code);
   // The reader's languages, plus the one this article is in - they are
   // already reading it, so it is a language they asked for.
-  const readNextLanguages = [
-    ...new Set([...readerLanguages(undefined, active.code).split(","), article.language]),
-  ].join(",");
+  const readNextLanguages = [...new Set([...reader.languages.split(","), article.language])].join(
+    ",",
+  );
   const [inTopic, fromSource] = await Promise.all([
     primaryTopic
       ? getArticles({ languages: readNextLanguages, topic: primaryTopic.id, pageSize: 12 })
@@ -146,7 +146,7 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
   moreInTopic.forEach((item) => shown.add(item.id));
   const moreFromSource = fromSource.data.items.filter((item) => !shown.has(item.id)).slice(0, 3);
   // Saving from the cards below needs beta access, as on Discover.
-  const canPersonalise = Boolean(auth) && (await discoverReader(active.code)).hasBetaAccess;
+  const canPersonalise = Boolean(auth) && reader.hasBetaAccess;
   // Only languages other than the one being read: telling someone the article
   // in front of them is available in the language it is written in is noise.
   const otherLanguages =

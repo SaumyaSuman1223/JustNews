@@ -1,13 +1,15 @@
 import { expect, test } from "@playwright/test";
 
 /**
- * Discover's rail. "What should lead For You?" is the first thing a new reader is asked
- * - and asked once: answering it, either way, is remembered.
+ * Discover's rail. "What should lead For You?" is asked once a
+ * reader has said which languages they read - and asked once: answering it,
+ * either way, is remembered.
  */
 test.describe("discover rail", () => {
   test.beforeEach(async ({ context }) => {
     await context.addCookies([
       { name: "jn_consent", value: "denied", domain: "127.0.0.1", path: "/" },
+      { name: "jn_read", value: "en", domain: "127.0.0.1", path: "/" },
     ]);
   });
 
@@ -68,8 +70,10 @@ test.describe("discover rail", () => {
     ).toBeVisible();
   });
 
-  test("the topics card offers six first, and the rest on request", async ({ page }) => {
+  test("the topics card offers six first, and the rest on request", async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
+    // Asked after the languages question, so once that is answered.
+    await context.addCookies([{ name: "jn_read", value: "en", domain: "127.0.0.1", path: "/" }]);
     await page.goto("/en");
     const card = page.getByRole("region", { name: "What should lead For You?" });
     await expect(card.getByRole("button", { name: "Politics" })).toBeVisible();
@@ -80,6 +84,34 @@ test.describe("discover rail", () => {
 });
 
 test.describe("read in", () => {
+  test("a first visit is asked its languages once, starting from the browser's", async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ locale: "hi-IN" });
+    await context.addCookies([
+      { name: "jn_consent", value: "denied", domain: "127.0.0.1", path: "/" },
+    ]);
+    const page = await context.newPage();
+    await page.goto("/en");
+    const ask = page.getByRole("region", { name: "Which languages do you read?" });
+    for (const [name, pressed] of [
+      ["English", "true"],
+      ["हिन्दी", "true"],
+      ["Español", "false"],
+    ] as const) {
+      await expect(ask.getByRole("button", { name, exact: true })).toHaveAttribute(
+        "aria-pressed",
+        pressed,
+      );
+    }
+    await ask.getByRole("button", { name: "Show my news" }).click();
+    await expect(page.getByRole("button", { name: /Stories in English, Hindi/ })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: /Stories in English, Hindi/ })).toBeVisible();
+    await expect(ask).toHaveCount(0);
+    await context.close();
+  });
+
   test("a signed-out reader can read in two languages", async ({ page, context }) => {
     await context.addCookies([
       { name: "jn_consent", value: "denied", domain: "127.0.0.1", path: "/" },
@@ -98,7 +130,7 @@ test.describe("read in", () => {
         return value && decodeURIComponent(value);
       })
       .toBe("en,hi");
-    await expect(page.getByRole("button", { name: /Stories in English, हिन्दी/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Stories in English, Hindi/ })).toBeVisible();
     // The interface stays English.
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
   });
@@ -124,7 +156,8 @@ test.describe("discover", () => {
     expect(errors).toEqual([]);
   });
 
-  test("For You says it is showing Top until interests are chosen", async ({ page }) => {
+  test("For You says it is showing Top until interests are chosen", async ({ page, context }) => {
+    await context.addCookies([{ name: "jn_read", value: "en", domain: "127.0.0.1", path: "/" }]);
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto("/en");
     const card = page.getByRole("region", { name: "What should lead For You?" });

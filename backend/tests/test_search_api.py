@@ -51,6 +51,19 @@ class TestSearch:
         body = (await client.get("/v1/search?q=capital&languages=es")).json()
         assert [item["language"] for item in body["items"]] == ["es"]
 
+    async def test_every_requested_language_is_searched_in_its_own_stems(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        source = await make_source(session)
+        await make_article(session, source, title="Nvidia reinstates its chief", language="en")
+        await make_article(session, source, title="Nvidia recupera a su jefe", language="es")
+        await make_article(session, source, title="Nvidia rappelle son patron", language="fr")
+        await session.commit()
+
+        body = (await client.get("/v1/search?q=nvidia&languages=en,es")).json()
+        assert {item["language"] for item in body["items"]} == {"en", "es"}
+        assert body["total"] == 2
+
     async def test_topic_filter_applies(self, client: AsyncClient, session: AsyncSession) -> None:
         """Searching within a topic must agree with browsing that topic."""
         topic = await make_topic(session, topic_id="medtop:11000000", slug="politics")

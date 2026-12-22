@@ -124,7 +124,18 @@ def embed_article_text(embedder: Embedder, title: str, snippet: str | None) -> l
     Title is weighted by repetition: a snippet is often boilerplate, and the
     headline carries most of the signal about what the story is.
     """
-    parts = [title, title]
-    if snippet:
-        parts.append(snippet)
-    return embedder.embed([" \n".join(parts)])[0]
+    return embed_article_texts(embedder, [(title, snippet)])[0]
+
+
+def embed_article_texts(
+    embedder: Embedder, articles: list[tuple[str, str | None]]
+) -> list[list[float]]:
+    """`embed_article_text` for many (title, snippet) pairs in one model call."""
+    if not articles:
+        return []
+    return embedder.embed(
+        [
+            " \n".join([title, title, snippet] if snippet else [title, title])
+            for title, snippet in articles
+        ]
+    )
