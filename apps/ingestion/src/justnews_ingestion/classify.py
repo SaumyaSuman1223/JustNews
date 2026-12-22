@@ -259,19 +259,27 @@ class TopicAssignment:
     is_primary: bool
 
 
-async def _mapped_topics(
-    session: AsyncSession, source_id: int, raw_categories: list[str]
-) -> list[str]:
-    """Source-specific overrides beat the built-in map."""
-    if not raw_categories:
-        return []
-    result = await session.execute(
-        select(SourceCategoryMap.raw_category, SourceCategoryMap.topic_id).where(
-            SourceCategoryMap.source_id.in_([source_id, None])
-        )
-    )
-    overrides = {raw.strip().lower(): topic for raw, topic in result.all()}
+#: A publisher's own category names, by source: {source_id: {category: topic}}.
+CategoryOverrides = dict[int, dict[str, str]]
 
+
+async def load_category_overrides(
+    session: AsyncSession, source_id: int | None = None
+) -> CategoryOverrides:
+    """Every source's overrides, or one source's."""
+    query = select(
+        SourceCategoryMap.source_id, SourceCategoryMap.raw_category, SourceCategoryMap.topic_id
+    ).where(SourceCategoryMap.source_id.is_not(None))
+    if source_id is not None:
+        query = query.where(SourceCategoryMap.source_id == source_id)
+    overrides: CategoryOverrides = {}
+    for source, raw, topic in (await session.execute(query)).all():
+        overrides.setdefault(source, {})[raw.strip().lower()] = topic
+    return overrides
+
+
+def _mapped_topics(overrides: dict[str, str], raw_categories: list[str]) -> list[str]:
+    """Source-specific overrides beat the built-in map."""
     topics: list[str] = []
     for category in raw_categories:
         topic_id = overrides.get(category.strip().lower()) or map_category(category)
@@ -318,7 +326,28 @@ async def assign_topics(
     category it requested, and recording that distinctly keeps the provenance
     honest - the two are equally confident but are not the same evidence.
     """
-    mapped = await _mapped_topics(session, source_id, raw_categories)
+    overrides = await load_category_overrides(session, source_id) if raw_categories else {}
+    return topics_for(
+        overrides.get(source_id, {}),
+        raw_categories=raw_categories,
+        feed_topic_hint=feed_topic_hint,
+        title=title,
+        snippet=snippet,
+        hint_assigned_by=hint_assigned_by,
+    )
+
+
+def topics_for(
+    overrides: dict[str, str],
+    *,
+    raw_categories: list[str],
+    feed_topic_hint: str | None,
+    title: str,
+    snippet: str | None,
+    hint_assigned_by: str = "feed_hint",
+) -> list[TopicAssignment]:
+    """`assign_topics` with the source's overrides already in hand."""
+    mapped = _mapped_topics(overrides, raw_categories)
     if mapped:
         return [
             TopicAssignment(topic_id, 0.95 if index == 0 else 0.7, "mapping", index == 0)

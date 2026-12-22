@@ -35,11 +35,28 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import or_, select
+from sqlalchemy import (
+    DateTime,
+    Integer,
+    cast,
+    column,
+    func,
+    or_,
+    select,
+    true,
+    update,
+    values,
+)
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_core.logging import get_logger
-from justnews_core.models import Article, Source, StoryCluster
+from justnews_core.models import (
+    EMBEDDING_DIM,
+    Article,
+    EmbeddingVector,
+    Source,
+    StoryCluster,
+)
 from justnews_core.settings import Settings
 from justnews_core.text import hamming_distance
 
@@ -276,6 +293,172 @@ async def attach_to_cluster(
     await session.flush()
     await refresh_cluster_counts(session, cluster, now=now)
     return cluster
+
+
+@dataclass(frozen=True, slots=True)
+class Neighbour:
+    article_id: int
+    similarity: float
+
+
+async def nearest_in_window(
+    session: AsyncSession,
+    candidates: list[tuple[list[float], datetime]],
+    *,
+    window: timedelta,
+    exclude: list[int] | None = None,
+) -> list[Neighbour | None]:
+    """For each (embedding, published_at), the closest stored article published
+    within ``window`` of it - all of them in one round trip.
+
+    Exact, not through the HNSW index: the index holds ninety days, and asked
+    for the nearest inside three it can spend its whole search list on older
+    articles and answer with nothing. The window is a few thousand rows, read
+    once here and compared with every candidate.
+    """
+    if not candidates:
+        return []
+    dates = [published_at for _, published_at in candidates]
+    recent = (
+        select(Article.id, Article.published_at, Article.embedding)
+        .where(
+            Article.published_at >= min(dates) - window,
+            Article.published_at <= max(dates) + window,
+            Article.embedding.is_not(None),
+            Article.id.not_in(exclude or []),
+        )
+        .cte("recent")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+    given = values(
+        column("position", Integer),
+        column("vector", EmbeddingVector(EMBEDDING_DIM)),
+        column("since", DateTime(timezone=True)),
+        column("until", DateTime(timezone=True)),
+        name="given",
+    ).data(
+        [
+            (position, embedding, published_at - window, published_at + window)
+            for position, (embedding, published_at) in enumerate(candidates)
+        ]
+    )
+    # Every row of a VALUES list is sent untyped, so each column says its type.
+    # Materialised so that happens once per candidate: cast where it is
+    # compared, each vector's 384 numbers are parsed again for every stored
+    # article, which was nearly all of this query's time.
+    wanted = (
+        select(
+            cast(given.c.position, Integer).label("position"),
+            cast(given.c.vector, EmbeddingVector(EMBEDDING_DIM)).label("vector"),
+            cast(given.c.since, DateTime(timezone=True)).label("since"),
+            cast(given.c.until, DateTime(timezone=True)).label("until"),
+        )
+        .cte("wanted")
+        .prefix_with("MATERIALIZED", dialect="postgresql")
+    )
+    distance = recent.c.embedding.cosine_distance(wanted.c.vector)
+    closest = (
+        select(recent.c.id.label("id"), distance.label("distance"))
+        .where(
+            recent.c.published_at >= wanted.c.since,
+            recent.c.published_at <= wanted.c.until,
+        )
+        .order_by(distance)
+        .limit(1)
+        .lateral("closest")
+    )
+    rows = await session.execute(
+        select(wanted.c.position, closest.c.id, closest.c.distance).select_from(
+            wanted.join(closest, true())
+        )
+    )
+    found: list[Neighbour | None] = [None] * len(candidates)
+    for position, article_id, cosine_distance in rows.all():
+        found[position] = Neighbour(int(article_id), 1.0 - float(cosine_distance))
+    return found
+
+
+async def attach_many(session: AsyncSession, pairs: list[tuple[int, int]]) -> int:
+    """`attach_to_cluster` for a batch of (new article, the one it matches).
+
+    In order, so a new article may match one earlier in the same batch: both
+    end in one story. The counts are recomputed once at the end, for every
+    story touched, in one statement.
+    """
+    if not pairs:
+        return 0
+    ids = {article_id for pair in pairs for article_id in pair}
+    articles = {
+        article.id: article
+        for article in (await session.scalars(select(Article).where(Article.id.in_(ids)))).all()
+    }
+    # An article's story: one that exists, or one this batch is starting.
+    story: dict[int, StoryCluster | int] = {
+        article.id: article.story_cluster_id
+        for article in articles.values()
+        if article.story_cluster_id is not None
+    }
+    started: list[StoryCluster] = []
+    for article_id, sibling_id in pairs:
+        if article_id not in articles or sibling_id not in articles:
+            continue
+        if sibling_id not in story:
+            sibling = articles[sibling_id]
+            cluster = StoryCluster(
+                title=sibling.title,
+                centroid=sibling.embedding,
+                first_seen_at=sibling.published_at,
+                last_seen_at=sibling.published_at,
+            )
+            session.add(cluster)
+            started.append(cluster)
+            story[sibling_id] = cluster
+        story[article_id] = story[sibling_id]
+    if started:
+        await session.flush()
+
+    touched: set[int] = set()
+    for article_id, of in story.items():
+        cluster_id = of if isinstance(of, int) else of.id
+        articles[article_id].story_cluster_id = cluster_id
+        touched.add(cluster_id)
+    await session.flush()
+    await _recount(session, touched)
+    return sum(1 for article_id, _ in pairs if article_id in story)
+
+
+async def _recount(session: AsyncSession, cluster_ids: set[int]) -> None:
+    """`refresh_cluster_counts`, for many clusters in one statement."""
+    if not cluster_ids:
+        return
+    counts = (
+        select(
+            Article.story_cluster_id.label("cluster_id"),
+            func.count().label("articles"),
+            func.count(Article.source_id.distinct()).label("sources"),
+            func.count(Article.language.distinct()).label("languages"),
+            func.count(Source.country.distinct()).label("countries"),
+            func.min(Article.published_at).label("first_seen"),
+            func.max(Article.published_at).label("last_seen"),
+        )
+        .join(Source, Source.id == Article.source_id)
+        .where(Article.story_cluster_id.in_(cluster_ids))
+        .group_by(Article.story_cluster_id)
+        .subquery()
+    )
+    await session.execute(
+        update(StoryCluster)
+        .where(StoryCluster.id == counts.c.cluster_id)
+        .values(
+            article_count=counts.c.articles,
+            source_count=counts.c.sources,
+            language_count=counts.c.languages,
+            country_count=counts.c.countries,
+            first_seen_at=counts.c.first_seen,
+            last_seen_at=counts.c.last_seen,
+        )
+        .execution_options(synchronize_session=False)
+    )
 
 
 @dataclass(frozen=True, slots=True)

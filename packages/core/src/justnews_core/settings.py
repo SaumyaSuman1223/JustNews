@@ -95,7 +95,17 @@ class Settings(BaseSettings):
     # per host. It improves articles that a feed left without an image or
     # summary; it is never required. Capped so it can never consume the run.
     ingest_max_enrich_per_run: int = 120
-    ingest_max_enrich_concurrency: int = 6
+    # Spread over every feed at once, and each host is throttled on its own,
+    # so more at a time means more hosts, not more requests to any of them.
+    ingest_max_enrich_concurrency: int = 16
+    ingest_enrich_deadline_seconds: float = 120.0
+
+    # What the database can hold, as a rate. Ninety days (`article_retention_days`)
+    # of 800 a day is 72,000 articles, about 360 MB of the free tier's 500. A
+    # run takes its share for the time since the last one, dealt round the
+    # feeds newest first, so the day's budget goes on breadth, not on whichever
+    # feeds come first in the queue.
+    ingest_max_new_per_day: int = 800
 
     gnews_api_key: str | None = None
     # Discover's Market Outlook and Trending Companies (docs/DISCOVER_PLAN.md).
@@ -120,7 +130,13 @@ class Settings(BaseSettings):
 
     # --- dedup thresholds (ADR: three layers) ---
     dedup_simhash_max_distance: int = 3
-    dedup_embedding_min_cosine: float = 0.86
+    # Measured, on 2,701 production articles from four days of November 2026 (a
+    # hundred outlets, fourteen languages): every one of 28 sampled
+    # cross-language pairs between 0.80 and 0.86 was the same event, and none of
+    # the stories formed at 0.80 mixed two. At the earlier 0.86 there were 19
+    # stories in more than one language; at 0.80, 59. Below about 0.78 separate
+    # events of one kind (two ship attacks a day apart) start to join.
+    dedup_embedding_min_cosine: float = 0.80
     dedup_window_hours: int = 72
 
     article_retention_days: int = 90
