@@ -79,6 +79,9 @@ export type ArticleTopic = components["schemas"]["ArticleTopicOut"];
 export type ActiveUsersBucket = components["schemas"]["ActiveUsersBucketOut"];
 export type FeedbackEntry = components["schemas"]["FeedbackEntryOut"];
 export type FeatureFlag = components["schemas"]["FeatureFlagOut"];
+export type HeldCommentPage = components["schemas"]["HeldCommentPageOut"];
+export type CommentDecision = components["schemas"]["CommentDecisionIn"]["decision"];
+export type BlockedAuthor = components["schemas"]["BlockedAuthorOut"];
 export type RetentionCohort = components["schemas"]["RetentionCohortOut"];
 export type ActivityEntry = components["schemas"]["ActivityEntryOut"];
 export type DeckCard = components["schemas"]["DeckCardOut"];
@@ -1042,6 +1045,55 @@ export async function getUserActivity(auth: AuthContext, userId: string): Promis
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   return data ?? [];
+}
+
+/** `null` when it could not be read: "nothing to review" must never be shown
+ * for a queue nobody has seen. */
+export async function getHeldComments(
+  auth: AuthContext,
+  cursor?: string,
+): Promise<HeldCommentPage | null> {
+  try {
+    const { data } = await authedClient(auth).GET("/v1/admin/comments", {
+      params: { query: { cursor } },
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function decideComment(
+  auth: AuthContext,
+  commentId: number,
+  decision: CommentDecision,
+): Promise<boolean> {
+  const { error } = await authedClient(auth).POST("/v1/admin/comments/{comment_id}/decision", {
+    params: { path: { comment_id: commentId } },
+    body: { decision },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  return !error;
+}
+
+export async function getBlockedAuthors(auth: AuthContext): Promise<BlockedAuthor[] | null> {
+  try {
+    const { data } = await authedClient(auth).GET("/v1/admin/comment-authors/blocked", {
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    });
+    return data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export async function unblockAuthor(auth: AuthContext, authorId: string): Promise<boolean> {
+  const { error } = await authedClient(auth).DELETE("/v1/admin/comment-authors/{author_id}/block", {
+    params: { path: { author_id: authorId } },
+    signal: AbortSignal.timeout(TIMEOUT_MS),
+  });
+  return !error;
 }
 
 export async function getFeatureFlags(auth: AuthContext): Promise<FeatureFlag[]> {

@@ -13,6 +13,7 @@ const NAV = [
   { href: "/admin/sources", label: "Sources" },
   { href: "/admin/ingest-runs", label: "Ingest runs" },
   { href: "/admin/articles", label: "Moderation" },
+  { href: "/admin/comments", label: "Comments" },
   { href: "/admin/taxonomy", label: "Taxonomy" },
   { href: "/admin/users", label: "Users" },
   { href: "/admin/analytics", label: "Analytics" },

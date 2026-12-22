@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import importlib.util
 from collections.abc import AsyncIterator, Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
@@ -13,15 +15,31 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from httpx import AsyncClient
 from justnews_testing.auth import make_access_token
+from justnews_testing.beta import make_beta_headers
 from justnews_testing.factories import make_article, make_source
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import ProgrammingError
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
+from justnews_api.services import comment_moderation
+from justnews_api.services import comments as service
+from justnews_api.services.comment_words import has_listed_word
 from justnews_api.services.comments import name_key, validate_name
 from justnews_core.db import set_current_user, set_job
-from justnews_core.errors import ValidationError
-from justnews_core.models import Comment, CommentAuthor, UserProfile
+from justnews_core.errors import (
+    AuthorizationError,
+    ConflictError,
+    QuotaExceededError,
+    ValidationError,
+)
+from justnews_core.models import (
+    AdminAuditLog,
+    Comment,
+    CommentAuthor,
+    CommentReport,
+    FeatureFlag,
+    UserProfile,
+)
 from justnews_core.settings import Settings
 
 
@@ -86,6 +104,271 @@ class TestName:
 
     def test_full_width_letters_are_the_same_name(self) -> None:
         assert name_key("\uff21na Ruiz") == name_key("ana ruiz")
+
+
+async def _switch(session: AsyncSession, **flags: bool) -> None:
+    session.add_all(FeatureFlag(key=k, enabled=v, description=k) for k, v in flags.items())
+    await session.commit()
+
+
+async def _writer(session: AsyncSession, *, days_old: int = 30) -> UUID:
+    writer = uuid4()
+    session.add(UserProfile(id=writer, created_at=datetime.now(UTC) - timedelta(days=days_old)))
+    await session.flush()
+    session.add(CommentAuthor(user_id=writer, display_name="Ana", name_key=str(writer)))
+    await session.commit()
+    return writer
+
+
+async def _comment(session: AsyncSession, writer: UUID, body: str = "Hello", **values: Any) -> int:
+    slug = f"source-{uuid4()}"
+    article = await make_article(session, await make_source(session, slug=slug))
+    comment = Comment(
+        article_id=article.id,
+        author_id=writer,
+        body=body,
+        language="en",
+        **{"status": "visible", "created_at": datetime.now(UTC) - timedelta(hours=1), **values},
+    )
+    session.add(comment)
+    await session.commit()
+    return comment.id
+
+
+async def _status(session: AsyncSession, comment_id: int) -> tuple[str, str | None]:
+    row = await session.execute(
+        select(Comment.status, Comment.held_for).where(Comment.id == comment_id)
+    )
+    found = row.one()
+    await session.rollback()
+    return found.status, found.held_for
+
+
+class TestReporting:
+    async def _report(self, client: AsyncClient, comment_id: int, headers: dict[str, str]) -> int:
+        response = await client.post(
+            f"/v1/comments/{comment_id}/report", json={"reason": "spam"}, headers=headers
+        )
+        return response.status_code
+
+    async def test_three_readers_hide_it_and_one_reader_cannot(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _switch(session, comments=True)
+        comment_id = await _comment(session, await _writer(session))
+        persistent = _reader()
+        for _ in range(4):
+            assert await self._report(client, comment_id, persistent) == 204
+        assert await self._report(client, comment_id, _reader()) == 204
+        assert await _status(session, comment_id) == ("visible", None)
+        assert await self._report(client, comment_id, _reader()) == 204
+        assert await _status(session, comment_id) == ("held", "reports")
+
+    async def test_refusals(self, client: AsyncClient, session: AsyncSession) -> None:
+        await _switch(session, comments=True)
+        writer = await _writer(session)
+        shown = await _comment(session, writer)
+        held = await _comment(session, writer, status="held")
+        own = {"authorization": f"Bearer {make_access_token(user_id=str(writer))}"}
+        assert await self._report(client, shown, own) == 422
+        assert await self._report(client, held, _reader()) == 404
+        assert await self._report(client, 999_999, _reader()) == 404
+        assert await self._report(client, shown, {}) == 401
+        bad = await client.post(
+            f"/v1/comments/{shown}/report", json={"reason": "bored"}, headers=_reader()
+        )
+        assert bad.status_code == 422
+
+    async def test_switched_off_only_admins_know_it_exists(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        comment_id = await _comment(session, await _writer(session))
+        admin = await make_beta_headers(session, role="admin")
+        # No row for the switch reads as off, and so does an off one.
+        assert await self._report(client, comment_id, _reader()) == 404
+        await _switch(session, comments=False)
+        assert await self._report(client, comment_id, _reader()) == 404
+        assert await self._report(client, comment_id, admin) == 204
+
+
+class TestReviewQueue:
+    async def test_pages_oldest_first_with_what_a_decision_needs(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        writer = await _writer(session)
+        parent = await _comment(session, writer, "The original")
+        first = await _comment(
+            session, writer, "One", status="held", held_for="first", reply_to_id=parent
+        )
+        second = await _comment(session, writer, "Two", status="held", held_for="link")
+        reporter = await _writer(session)
+        session.add(CommentReport(comment_id=first, user_id=reporter, reason="spam"))
+        await session.commit()
+        admin = await make_beta_headers(session, role="admin")
+
+        page = (await client.get("/v1/admin/comments?limit=1", headers=admin)).json()
+        assert [item["id"] for item in page["items"]] == [first]
+        item = page["items"][0]
+        assert item["reply_to_body"] == "The original"
+        assert item["report_reasons"] == ["spam"]
+        assert item["author_name"] == "Ana"
+        rest = await client.get(
+            "/v1/admin/comments", params={"cursor": page["next_cursor"]}, headers=admin
+        )
+        assert [item["id"] for item in rest.json()["items"]] == [second]
+        assert rest.json()["next_cursor"] is None
+
+    async def test_readers_are_refused(self, client: AsyncClient, session: AsyncSession) -> None:
+        comment_id = await _comment(session, await _writer(session), status="held")
+        reader = _reader()
+        assert (await client.get("/v1/admin/comments", headers=reader)).status_code == 403
+        decision = await client.post(
+            f"/v1/admin/comments/{comment_id}/decision",
+            json={"decision": "approve"},
+            headers=reader,
+        )
+        assert decision.status_code == 403
+        blocked = await client.get("/v1/admin/comment-authors/blocked", headers=reader)
+        assert blocked.status_code == 403
+        unblock = await client.delete(f"/v1/admin/comment-authors/{uuid4()}/block", headers=reader)
+        assert unblock.status_code == 403
+
+    async def test_approving_shows_it_and_starts_the_reports_over(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _switch(session, comments=True)
+        comment_id = await _comment(session, await _writer(session))
+        admin = await make_beta_headers(session, role="admin")
+
+        async def report() -> None:
+            response = await client.post(
+                f"/v1/comments/{comment_id}/report", json={"reason": "abuse"}, headers=_reader()
+            )
+            assert response.status_code == 204
+
+        for _ in range(3):
+            await report()
+        decided = await client.post(
+            f"/v1/admin/comments/{comment_id}/decision",
+            json={"decision": "approve"},
+            headers=admin,
+        )
+        assert decided.json() == {"id": comment_id, "status": "visible"}
+        assert await _status(session, comment_id) == ("visible", None)
+        await report()
+        assert await _status(session, comment_id) == ("visible", None)
+
+    async def test_block_removes_it_stops_the_writer_and_can_be_undone(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _switch(session, comments_posting=True)
+        writer = await _writer(session)
+        comment_id = await _comment(session, writer, "My words", status="held", held_for="first")
+        admin = await make_beta_headers(session, role="admin")
+        await client.post(
+            f"/v1/admin/comments/{comment_id}/decision", json={"decision": "block"}, headers=admin
+        )
+        assert await _status(session, comment_id) == ("removed", None)
+        with pytest.raises(AuthorizationError):
+            await service.require_may_post(session, writer)
+        await session.rollback()
+
+        listed = await client.get("/v1/admin/comment-authors/blocked", headers=admin)
+        assert [row["user_id"] for row in listed.json()] == [str(writer)]
+        undone = await client.delete(f"/v1/admin/comment-authors/{writer}/block", headers=admin)
+        assert undone.status_code == 204
+        assert (await service.require_may_post(session, writer)).blocked_at is None
+
+        log = (await session.scalars(select(AdminAuditLog).order_by(AdminAuditLog.id))).all()
+        assert [row.action for row in log] == ["comment.block", "comment_author.unblock"]
+        assert "My words" not in str([row.details for row in log])
+
+    async def test_a_deleted_comment_cannot_be_brought_back(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        comment_id = await _comment(session, await _writer(session), "", status="deleted")
+        admin = await make_beta_headers(session, role="admin")
+        response = await client.post(
+            f"/v1/admin/comments/{comment_id}/decision",
+            json={"decision": "approve"},
+            headers=admin,
+        )
+        assert response.status_code == 409
+
+
+class TestLimits:
+    async def test_needs_the_switch_and_a_name(self, session: AsyncSession) -> None:
+        writer = await _writer(session)
+        with pytest.raises(AuthorizationError):
+            await service.require_may_post(session, writer)
+        await _switch(session, comments_posting=True)
+        assert (await service.require_may_post(session, writer)).user_id == writer
+        with pytest.raises(ConflictError):
+            await service.require_may_post(session, uuid4())
+
+    async def test_one_at_a_time(self, session: AsyncSession) -> None:
+        await _switch(session, comments_posting=True)
+        writer = await _writer(session)
+        await _comment(session, writer, created_at=datetime.now(UTC) - timedelta(seconds=5))
+        with pytest.raises(QuotaExceededError, match="seconds"):
+            await service.require_may_post(session, writer)
+
+    @pytest.mark.parametrize(("days_old", "allowed"), [(0, 5), (30, 30)])
+    async def test_a_day_has_a_limit_and_deleting_does_not_reset_it(
+        self, session: AsyncSession, days_old: int, allowed: int
+    ) -> None:
+        await _switch(session, comments_posting=True)
+        writer = await _writer(session, days_old=days_old)
+        for number in range(allowed - 1):
+            await _comment(session, writer, "" if number % 2 else "x", **_kept(number))
+        await service.require_may_post(session, writer)
+        await _comment(session, writer)
+        with pytest.raises(QuotaExceededError, match="today"):
+            await service.require_may_post(session, writer)
+
+
+def _kept(number: int) -> dict[str, str]:
+    return {"status": "deleted" if number % 2 else "held"}
+
+
+class TestHolding:
+    async def test_first_then_shown_once_one_is_approved(self, session: AsyncSession) -> None:
+        writer = await _writer(session)
+        assert await service.reason_to_hold(session, writer, "A fair point") == "first"
+        await _comment(session, writer, "Waiting", status="held")
+        assert await service.reason_to_hold(session, writer, "A fair point") == "first"
+        await _comment(session, writer, "Approved")
+        assert await service.reason_to_hold(session, writer, "A fair point") is None
+        assert await service.reason_to_hold(session, writer, "APPROVED") == "repeat"
+
+    @pytest.mark.parametrize(
+        ("body", "reason"),
+        [
+            ("see https://a.b", "link"),
+            ("go to Example.COM now", "link"),
+            ("bit.ly/abc", "link"),
+            ("t.me/abc", "link"),
+            ("That is the end.In my view it was 3.5 percent.", None),
+            ("what an ASSHOLE", "words"),
+            ("eres un cabrón", "words"),
+            ("tu chutiya hai", "words"),
+        ],
+    )
+    async def test_links_and_words(
+        self, session: AsyncSession, body: str, reason: str | None
+    ) -> None:
+        writer = await _writer(session)
+        await _comment(session, writer, "Approved")
+        assert await service.reason_to_hold(session, writer, body) == reason
+
+    def test_whole_words_only(self) -> None:
+        assert not has_listed_word("Scunthorpe, a cono, a first class assessment")
+        assert has_listed_word("हरामज़ादा।")
+        assert has_listed_word("हरामजादा")
+
+    def test_a_name_cannot_carry_one(self) -> None:
+        with pytest.raises(ValidationError):
+            validate_name("Ana Puta")
 
 
 MIGRATION = Path(__file__).parents[1] / "migrations/versions/0023_comments.py"
@@ -217,3 +500,42 @@ class TestAccessRules:
         with pytest.raises(ProgrammingError, match="row-level security"):
             await restricted.flush()
         await restricted.rollback()
+
+    async def test_the_real_steps_work_under_the_rules(
+        self, session: AsyncSession, restricted: AsyncSession
+    ) -> None:
+        """The other tests run as a user the rules do not apply to, so a rule
+        that blocked our own code would pass them."""
+        writer, other, admin = await self._seed(session)
+        third = uuid4()
+        session.add_all(
+            [UserProfile(id=third), FeatureFlag(key="comments", enabled=True, description="x")]
+        )
+        await session.commit()
+        comment_id = (
+            await session.scalars(select(Comment.id).where(Comment.status == "visible"))
+        ).one()
+        await session.rollback()
+
+        await set_current_user(restricted, str(other))
+        assert (await service.set_name(restricted, other, "Bea")).display_name == "Bea"
+        await restricted.commit()
+        for reader in (other, third, admin):
+            await set_current_user(restricted, str(reader))
+            await service.report(restricted, user_id=reader, comment_id=comment_id, reason="spam")
+            await restricted.commit()
+        assert await _status(session, comment_id) == ("held", "reports")
+
+        await set_current_user(restricted, str(admin))
+        page = await comment_moderation.list_queue(
+            restricted, admin_user_id=admin, cursor=None, limit=10
+        )
+        assert comment_id in [item.id for item in page.items]
+        await comment_moderation.decide(
+            restricted, admin_user_id=admin, comment_id=comment_id, decision="block"
+        )
+        await restricted.commit()
+        blocked = await comment_moderation.list_blocked(restricted)
+        assert [author.user_id for author in blocked] == [writer]
+        await restricted.rollback()
+        assert await _status(session, comment_id) == ("removed", None)

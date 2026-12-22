@@ -2,14 +2,26 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
+from datetime import timedelta
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_api.repositories import comments as repo
-from justnews_core.errors import ConflictError, ValidationError
+from justnews_api.repositories import flags as flags_repo
+from justnews_api.repositories import users as users_repo
+from justnews_api.services.comment_words import has_listed_word
+from justnews_core.db import set_job
+from justnews_core.errors import (
+    AuthorizationError,
+    ConflictError,
+    NotFoundError,
+    QuotaExceededError,
+    ValidationError,
+)
 from justnews_core.models import CommentAuthor
 from justnews_core.text import normalise_text
 
@@ -21,6 +33,24 @@ _JOINERS = frozenset("\u200c\u200d")
 #: Names a reader would take for the site speaking.
 _RESERVED = frozenset(
     {"admin", "administrator", "moderator", "mod", "staff", "support", "editor", "official"}
+)
+
+#: One comment per this long, so a reply storm needs more than a script.
+POST_INTERVAL = timedelta(seconds=15)
+POSTS_PER_DAY = 30
+POSTS_PER_DAY_NEW_ACCOUNT = 5
+NEW_ACCOUNT_AGE = timedelta(days=1)
+
+REPORT_REASONS = ("spam", "abuse", "hate", "false", "other")
+#: This many readers reporting a comment hides it until an admin decides.
+REPORTS_TO_HOLD = 3
+
+# Short endings such as .in and .me only count before a slash: "the end.In my
+# view" is a missing space, not a link.
+_LINK = re.compile(
+    r"://|\bwww\.|\b[\w-]+\.(?:com|net|org|info|biz|io|ru|xyz|top|shop|site|online|ly|gg)\b"
+    r"|\b[\w-]+\.[a-z]{2,}/\S",
+    re.IGNORECASE,
 )
 
 
@@ -46,6 +76,8 @@ def validate_name(raw: str) -> tuple[str, str]:
         raise ValidationError("A name needs at least one letter.")
     if key in _RESERVED or "justnews" in key:
         raise ValidationError("That name is reserved.")
+    if has_listed_word(name):
+        raise ValidationError("Please choose another name.")
     return name, key
 
 
@@ -65,3 +97,76 @@ async def set_name(session: AsyncSession, user_id: UUID, raw: str) -> CommentAut
     if author is None:
         raise RuntimeError("comment author missing straight after it was written")
     return author
+
+
+async def require_visible_to(session: AsyncSession, user_id: UUID | None) -> None:
+    """While the `comments` switch is off, only admins may know they exist."""
+    # Unlike other flags, no row means off: this one hides unreviewed text.
+    if await flags_repo.is_enabled(session, "comments", default=False):
+        return
+    profile = await users_repo.get_profile(session, user_id) if user_id else None
+    if profile is None or profile.role != "admin":
+        raise NotFoundError("Comments are not available.")
+
+
+async def require_may_post(session: AsyncSession, user_id: UUID) -> CommentAuthor:
+    """The author, locked until the transaction ends, or the reason not.
+
+    Counted in Postgres rather than by the Redis limiter, which lets requests
+    through when Redis is down: right for reading, wrong for this."""
+    if not await flags_repo.is_enabled(session, "comments_posting", default=False):
+        raise AuthorizationError("New comments are switched off for now.")
+    author = await repo.lock_author(session, user_id)
+    if author is None:
+        raise ConflictError("Choose a name before commenting.")
+    if author.blocked_at is not None:
+        raise AuthorizationError("You can no longer comment.")
+    history = await repo.posting_history(
+        session, user_id, short=POST_INTERVAL, new_account=NEW_ACCOUNT_AGE
+    )
+    if history.since_short:
+        raise QuotaExceededError("Wait a few seconds before commenting again.")
+    allowed = POSTS_PER_DAY_NEW_ACCOUNT if history.account_is_new else POSTS_PER_DAY
+    if history.since_day >= allowed:
+        raise QuotaExceededError("That is all the comments you can post today.")
+    return author
+
+
+async def reason_to_hold(session: AsyncSession, user_id: UUID, body: str) -> str | None:
+    """Why a new comment waits for review, or None to show it at once."""
+    if has_listed_word(body):
+        return "words"
+    if _LINK.search(body):
+        return "link"
+    if await repo.has_written(session, user_id, body):
+        return "repeat"
+    # Until one of theirs has been approved, not merely posted.
+    if not await repo.has_visible_comment(session, user_id):
+        return "first"
+    return None
+
+
+async def report(session: AsyncSession, *, user_id: UUID, comment_id: int, reason: str) -> None:
+    if reason not in REPORT_REASONS:
+        raise ValidationError(f"reason must be one of {REPORT_REASONS}.")
+    await require_visible_to(session, user_id)
+    comment = await repo.get_comment(session, comment_id)
+    if comment is None or comment.status != "visible":
+        raise NotFoundError(f"No comment with id {comment_id}.")
+    if comment.author_id == user_id:
+        raise ValidationError("You cannot report your own comment.")
+    await repo.add_report(session, comment_id=comment_id, user_id=user_id, reason=reason)
+
+    # The one change a reader makes to someone else's comment (migration 0023).
+    # Locked before counting, so reports arriving together are all counted.
+    await set_job(session, "comment-report")
+    locked = await repo.lock_comment(session, comment_id)
+    if (
+        locked is not None
+        and locked.status == "visible"
+        and await repo.count_open_reports(session, comment_id) >= REPORTS_TO_HOLD
+    ):
+        locked.status = "held"
+        locked.held_for = "reports"
+        await session.flush()
+    await set_job(session, "")

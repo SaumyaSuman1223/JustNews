@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 from datetime import datetime
-from typing import Any
+from typing import Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
@@ -17,6 +17,7 @@ from justnews_api.core.auth import require_user
 from justnews_api.core.db import get_admin_session
 from justnews_api.routers.content import ArticleOut
 from justnews_api.services import admin as service
+from justnews_api.services import comment_moderation
 from justnews_api.services import invites as invites_service
 from justnews_api.services.auth import Principal
 from justnews_core.models import FeatureFlag
@@ -509,6 +510,90 @@ async def list_feedback(
         )
         for entry in entries
     ]
+
+
+# --- comments -------------------------------------------------------------
+# Cache policy for all four: never stored.
+
+
+class HeldCommentOut(BaseModel):
+    id: int
+    body: str
+    language: str
+    held_for: str | None
+    created_at: datetime
+    author_id: UUID | None
+    author_name: str | None
+    article_id: int
+    article_title: str
+    reply_to_body: str | None
+    report_reasons: list[str]
+
+
+class HeldCommentPageOut(BaseModel):
+    items: list[HeldCommentOut]
+    next_cursor: str | None
+
+
+class CommentDecisionIn(BaseModel):
+    decision: Literal["approve", "remove", "block"]
+
+
+class CommentDecisionOut(BaseModel):
+    id: int
+    status: str
+
+
+class BlockedAuthorOut(BaseModel):
+    user_id: UUID
+    display_name: str
+    blocked_at: datetime
+
+
+@router.get("/comments", response_model=HeldCommentPageOut)
+async def list_held_comments(
+    principal: Principal = Depends(require_user),
+    session: AsyncSession = Depends(get_admin_session),
+    cursor: str | None = None,
+    limit: int = Query(default=50, ge=1, le=100),
+) -> HeldCommentPageOut:
+    page = await comment_moderation.list_queue(
+        session, admin_user_id=principal.user_id, cursor=cursor, limit=limit
+    )
+    return HeldCommentPageOut(
+        items=[HeldCommentOut(**dataclasses.asdict(item)) for item in page.items],
+        next_cursor=page.next_cursor,
+    )
+
+
+@router.post("/comments/{comment_id}/decision", response_model=CommentDecisionOut)
+async def decide_comment(
+    comment_id: int,
+    body: CommentDecisionIn,
+    principal: Principal = Depends(require_user),
+    session: AsyncSession = Depends(get_admin_session),
+) -> CommentDecisionOut:
+    status = await comment_moderation.decide(
+        session, admin_user_id=principal.user_id, comment_id=comment_id, decision=body.decision
+    )
+    return CommentDecisionOut(id=comment_id, status=status)
+
+
+@router.get("/comment-authors/blocked", response_model=list[BlockedAuthorOut])
+async def list_blocked_authors(
+    session: AsyncSession = Depends(get_admin_session),
+) -> list[BlockedAuthorOut]:
+    authors = await comment_moderation.list_blocked(session)
+    return [BlockedAuthorOut.model_validate(author, from_attributes=True) for author in authors]
+
+
+@router.delete("/comment-authors/{author_id}/block", status_code=204)
+async def unblock_author(
+    author_id: UUID,
+    principal: Principal = Depends(require_user),
+    session: AsyncSession = Depends(get_admin_session),
+) -> None:
+    await comment_moderation.unblock(session, admin_user_id=principal.user_id, author_id=author_id)
 
 
 # --- feature flags ------------------------------------------------------
