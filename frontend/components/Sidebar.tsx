@@ -66,7 +66,13 @@ export function Sidebar({
 
       {/* A plain GET form: search works before hydration and with JS off,
           and lands on the search page with its type-ahead and filters. */}
-      <form className="sidebar__search" action={`/${locale}/search`} method="get" role="search">
+      <form
+        className="sidebar__search"
+        action={`/${locale}/search`}
+        method="get"
+        role="search"
+        aria-label={t(locale, "sidebar.search")}
+      >
         <SearchIcon className="sidebar__search-icon" />
         <input
           type="search"

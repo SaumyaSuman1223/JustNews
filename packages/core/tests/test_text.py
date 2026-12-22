@@ -170,6 +170,25 @@ class TestEntityDecoding:
     def test_snippet_decodes(self) -> None:
         assert make_snippet("Wright&amp;#039;s comments", 300) == "Wright's comments"
 
+    def test_paragraphs_do_not_run_together(self) -> None:
+        # The Guardian's description, standfirst then first line, which used
+        # to be stored as "...about their loved ones A fire at...".
+        assert make_snippet(
+            "<p>Relatives sought updates about their loved ones</p>"
+            "<p>A fire at a factory has killed three people</p>",
+            300,
+        ) == (
+            "Relatives sought updates about their loved ones. "
+            "A fire at a factory has killed three people"
+        )
+
+    def test_a_block_that_ends_its_own_sentence_gets_no_second_stop(self) -> None:
+        assert make_snippet("<p>Done already?</p><p>Next.</p>", 300) == "Done already? Next."
+
+    def test_escaped_markup_and_line_breaks_are_blocks_too(self) -> None:
+        assert make_snippet("&lt;p&gt;One&lt;/p&gt;&lt;p&gt;Two&lt;/p&gt;", 300) == "One. Two"
+        assert make_snippet("One<br/>Two", 300) == "One. Two"
+
 
 class TestFurniture:
     """§21's "raw live-blog content must be cleaned", against real strings."""

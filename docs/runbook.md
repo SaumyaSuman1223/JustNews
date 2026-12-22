@@ -88,8 +88,10 @@ Clusters are recomputed from the articles table, so correcting membership fixes
 the counts.
 
 ### Database is over 70% of the free tier
-`make prune` reports the fraction and applies the retention window. If it is
-still high, shorten `article_retention_days`, then check for interaction rows
+The `ingest` workflow applies the retention window after every scheduled run,
+and its last step prints the fraction. After an unusually large prune, run the
+workflow with `reclaim`: a delete leaves the indexes at their old size, and
+`reclaim` rebuilds them while the site stays up. If the fraction is still high, shorten `article_retention_days`, then check for interaction rows
 that should have been rolled up.
 
 ## How to restore a database backup

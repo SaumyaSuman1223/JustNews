@@ -31,6 +31,17 @@ class TestAuthentication:
         response = await client.get("/v1/me", headers={"authorization": f"Bearer {token}"})
         assert response.status_code == 401
 
+    async def test_an_issuer_clock_slightly_ahead_is_accepted(self, client: AsyncClient) -> None:
+        # Fresh sign-in, with the issuer's clock a few seconds ahead of ours.
+        token = make_access_token(issued_in=10)
+        response = await client.get("/v1/me", headers={"authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+
+    async def test_a_token_from_the_future_is_401(self, client: AsyncClient) -> None:
+        token = make_access_token(issued_in=300)
+        response = await client.get("/v1/me", headers={"authorization": f"Bearer {token}"})
+        assert response.status_code == 401
+
 
 class TestMe:
     async def test_first_request_creates_the_profile(self, client: AsyncClient) -> None:

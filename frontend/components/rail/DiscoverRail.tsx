@@ -144,18 +144,23 @@ export function DiscoverRail({
   const visible = prefs.order.filter(
     (id) => !prefs.hidden.includes(id) && !WIDGETS[id].empty?.(data),
   );
+  // The reader's first module leads the rail on its own - by default the
+  // same story across languages, the thing only JustNews shows - ahead of
+  // the topics question and outside the narrow screen's sideways row,
+  // where a module past the first was rarely swiped to.
+  const [lead, ...rest] = visible;
+
+  const widget = (id: WidgetId) => (
+    <section className={`rail-widget rail-widget--${id}`} key={id} aria-labelledby={`rail-${id}`}>
+      <h2 className="rail-widget__title" id={`rail-${id}`}>
+        {t(locale, WIDGETS[id].titleKey)}
+      </h2>
+      {WIDGETS[id].render(data)}
+    </section>
+  );
 
   return (
     <aside className="discover-rail" aria-label={t(locale, "rail.label")}>
-      {asking && (
-        <MakeItYours
-          locale={locale}
-          topics={interestTopics}
-          focusOnOpen={askedByReader}
-          onDone={() => setAsking(false)}
-        />
-      )}
-
       {customizing && (
         <CustomizePanel
           locale={locale}
@@ -166,23 +171,23 @@ export function DiscoverRail({
         />
       )}
 
+      {lead && <div className="discover-rail__lead">{widget(lead)}</div>}
+
+      {asking && (
+        <MakeItYours
+          locale={locale}
+          topics={interestTopics}
+          focusOnOpen={askedByReader}
+          onDone={() => setAsking(false)}
+        />
+      )}
+
       <TopicPerspectives locale={locale} />
 
-      {/* One group, so a narrow screen can scroll the widgets sideways
-          beneath the interests card rather than beside it. */}
+      {/* The rest as one group: a column when wide, one sideways row on a
+          narrow screen so the feed still starts within the first screen. */}
       <div className="discover-rail__widgets">
-        {visible.map((id) => (
-          <section
-            className={`rail-widget rail-widget--${id}`}
-            key={id}
-            aria-labelledby={`rail-${id}`}
-          >
-            <h2 className="rail-widget__title" id={`rail-${id}`}>
-              {t(locale, WIDGETS[id].titleKey)}
-            </h2>
-            {WIDGETS[id].render(data)}
-          </section>
-        ))}
+        {rest.map(widget)}
 
         <button
           type="button"

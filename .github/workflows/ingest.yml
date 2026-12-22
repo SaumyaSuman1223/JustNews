@@ -21,7 +21,7 @@ on:
       command:
         description: Which ingestion command to run
         type: choice
-        options: [run, prune, stats, seed, markets]
+        options: [run, prune, reclaim, stats, seed, markets, repair-topics]
         default: run
 
 concurrency:
@@ -45,7 +45,8 @@ env:
 jobs:
   ingest:
     runs-on: ubuntu-latest
-    timeout-minutes: 12
+    # `reclaim` rebuilds the vector index, which can outlast a normal run.
+    timeout-minutes: ${{ inputs.command == 'reclaim' && 45 || 12 }}
     steps:
       - uses: actions/checkout@v4
 
@@ -82,3 +83,9 @@ jobs:
         if: ${{ (inputs.command || 'run') == 'run' }}
         continue-on-error: true
         run: uv run justnews-ingest markets
+
+      - name: Apply the retention window
+        # After every scheduled run, and even when ingestion failed: a full
+        # database is one reason it would. Each time there is little to do.
+        if: ${{ !cancelled() && (inputs.command || 'run') == 'run' }}
+        run: uv run justnews-ingest prune

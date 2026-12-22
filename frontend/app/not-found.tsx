@@ -30,7 +30,12 @@ export default function NotFound() {
           <main id="main" className="not-found__body">
             <h1 className="not-found__title">{t(code, "notFound.heading")}</h1>
             <p className="not-found__note">{t(code, "notFound.body")}</p>
-            <form className="not-found__search" action={`/${code}/search`} role="search">
+            <form
+              className="not-found__search"
+              action={`/${code}/search`}
+              role="search"
+              aria-label={t(code, "search.placeholder")}
+            >
               <label className="visually-hidden" htmlFor="not-found-q">
                 {t(code, "search.placeholder")}
               </label>

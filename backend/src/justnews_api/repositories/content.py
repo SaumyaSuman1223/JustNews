@@ -520,6 +520,11 @@ async def dominant_topic_for_story(session: AsyncSession, story_id: int) -> Topi
     articles disagree entirely or carry none - an eyebrow naming a category
     only a third of the coverage actually uses would be a claim this page
     has no basis for, so it is simply omitted rather than guessed."""
+    live = await session.scalar(
+        select(func.count()).where(
+            Article.story_cluster_id == story_id, Article.removed_at.is_(None)
+        )
+    )
     result = await session.execute(
         select(ArticleTopic.topic_id, func.count())
         .join(Article, Article.id == ArticleTopic.article_id)
@@ -529,11 +534,14 @@ async def dominant_topic_for_story(session: AsyncSession, story_id: int) -> Topi
             ArticleTopic.is_primary.is_(True),
         )
         .group_by(ArticleTopic.topic_id)
-        .order_by(func.count().desc())
+        .order_by(func.count().desc(), ArticleTopic.topic_id)
         .limit(1)
     )
     row = result.first()
-    if row is None:
+    # "The most articles" must be more than half of them: the most common tag
+    # among three reports that carry one each is one report's word, and it
+    # once labelled an election story Sport.
+    if row is None or not live or row[1] * 2 <= live:
         return None
     return await session.get(Topic, row[0])
 

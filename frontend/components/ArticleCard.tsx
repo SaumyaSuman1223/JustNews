@@ -163,6 +163,8 @@ export function ArticleCard({
   // earlier pass added.
   const [hidden, setHidden] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // A picture that does not load leaves a text card, not an empty frame.
+  const [imageFailed, setImageFailed] = useState(false);
   // Relative times and the reader's local clock: re-rendered once after
   // hydration with the browser's own values (see useHydrated).
   useHydrated();
@@ -249,7 +251,7 @@ export function ArticleCard({
 
   return (
     <li className={`card card--${variant}${hidden ? " card--hidden" : ""}`}>
-      {media && article.image_url && (
+      {media && article.image_url && !imageFailed && (
         <div className="card__frame">
           <Image
             className="card__media"
@@ -265,6 +267,7 @@ export function ArticleCard({
                   : "(max-width: 60rem) 50vw, 20rem"
             }
             priority={priority}
+            onError={() => setImageFailed(true)}
           />
         </div>
       )}
