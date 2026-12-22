@@ -16,7 +16,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_api.services.comments import clean_body
 from justnews_core.errors import ValidationError
-from justnews_core.models import Comment, CommentAuthor, FeatureFlag, UserProfile
+from justnews_core.models import (
+    Article,
+    Comment,
+    CommentAuthor,
+    FeatureFlag,
+    StoryCluster,
+    UserProfile,
+)
 
 
 @pytest.fixture
@@ -127,7 +134,9 @@ class TestPosting:
         )
         assert anonymous.status_code == 401
         assert (await _post(client, article_id, writer)).status_code == 201
-        assert (await _post(client, article_id, writer, "Again")).status_code == 429
+        again = await _post(client, article_id, writer, "Again")
+        assert again.status_code == 429
+        assert again.json()["error"]["details"] == {"limit": "interval"}
 
     async def test_the_switches(
         self, client: AsyncClient, session: AsyncSession, article_id: int
@@ -321,6 +330,34 @@ class TestReading:
         replies = await _read(client, f"/v1/comments/{root}/replies")
         assert replies["items"] == []
         assert replies["other_languages"] == [{"language": "hi", "count": 1}]
+
+    async def test_a_story_gathers_the_comments_on_its_articles(
+        self, client: AsyncClient, session: AsyncSession, article_id: int
+    ) -> None:
+        writer = await _trusted(session)
+        source = await make_source(session, slug="second")
+        second = await make_article(session, source)
+        taken_down = await make_article(session, source)
+        taken_down.removed_at = datetime.now(UTC)
+        story = StoryCluster(
+            title="A story", first_seen_at=datetime.now(UTC), last_seen_at=datetime.now(UTC)
+        )
+        session.add(story)
+        await session.flush()
+        ids = [article_id, second.id, taken_down.id]
+        await session.execute(
+            update(Article).where(Article.id.in_(ids)).values(story_cluster_id=story.id)
+        )
+        await session.commit()
+        story_id = story.id
+        first, other, _ = [await _add(session, i, writer) for i in ids]
+        path = f"/v1/stories/{story_id}/comments"
+        page = await _read(client, path, sort="newest")
+        assert [c["id"] for c in page["items"]] == [other, first]
+        mine = await client.get(f"{path}/mine", headers=_headers(writer))
+        assert [c["id"] for c in mine.json()["comments"]] == [other, first]
+        missing = await client.get("/v1/stories/999999/comments", params={"languages": "en"})
+        assert missing.status_code == 404
 
     async def test_bad_requests(self, client: AsyncClient, article_id: int) -> None:
         path = f"/v1/articles/{article_id}/comments"

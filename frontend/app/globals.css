@@ -619,6 +619,230 @@ a.card__source:focus-visible {
   text-decoration: underline;
 }
 
+/* --- comments ------------------------------------------------------------
+   Readers talking, set quieter than the news above: the reading measure,
+   small names, and hairlines between threads rather than boxes. */
+.comments {
+  max-inline-size: var(--measure);
+  margin-block: var(--space-12);
+  scroll-margin-block-start: var(--space-16);
+}
+
+/* On an article the column is centred; on a story it starts at the edge. */
+.article-header ~ .comments {
+  margin-inline: auto;
+}
+
+.comments__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-4);
+  margin-block-end: var(--space-4);
+}
+
+.comments__head h2 {
+  font-family: var(--font-display);
+  font-stretch: var(--stretch-display);
+  font-size: var(--type-section);
+  margin: 0;
+}
+
+.comments__sort,
+.comment__actions,
+.comment-form__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.comment__actions,
+.comments__sort {
+  column-gap: var(--space-4);
+}
+
+.comment__actions[hidden] {
+  display: none;
+}
+
+.comments__quiet,
+.comment__gone,
+.comment__status,
+.comment__answering,
+.comment-form__hint {
+  color: var(--text-muted);
+  font-size: var(--type-body-s);
+  margin: 0;
+}
+
+.comments__quiet a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.comment__more {
+  padding-inline-start: var(--space-6);
+}
+
+.comments__as {
+  margin-block-start: var(--space-3);
+}
+
+.comments__list,
+.comment__replies {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.comments__list {
+  margin-block: var(--space-6);
+}
+
+.comments__list > .comment {
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-4);
+}
+
+.comment__replies {
+  margin-block-start: var(--space-3);
+  padding-inline-start: var(--space-6);
+}
+
+.comment__replies > .comment {
+  padding-block: var(--space-3);
+}
+
+.comment__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  color: var(--text-muted);
+  font-size: var(--type-meta);
+  margin: 0 0 var(--space-1);
+}
+
+.comment__author {
+  color: var(--text);
+  font-size: var(--type-body-s);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.comment__status {
+  color: var(--text-mid);
+  font-weight: 600;
+  margin-block-end: var(--space-1);
+}
+
+.comment__body {
+  font-size: var(--type-body-l);
+  line-height: 1.55;
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.comment__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: 2rem;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--type-body-s);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.comment__action:hover,
+.comment__action[aria-pressed="true"] {
+  color: var(--text);
+}
+
+.comment__action[aria-pressed="true"] {
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-color: var(--accent);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+}
+
+.comment .comment__toggle {
+  font-size: var(--type-body-s);
+}
+
+.comment__notice {
+  color: var(--text-mid);
+  font-size: var(--type-body-s);
+  margin: 0;
+}
+
+.comment__notice:not(:empty) {
+  margin-block: var(--space-2);
+}
+
+.comments__others {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-size: var(--type-body-s);
+  margin-block: var(--space-3) 0;
+}
+
+.comment-form .field {
+  margin-block-end: var(--space-3);
+}
+
+.comment-form .field textarea {
+  min-block-size: 5rem;
+}
+
+.comment .comment-form,
+.comment__ask {
+  margin-block: var(--space-3);
+}
+
+.comment__ask p {
+  margin: 0 0 var(--space-2);
+}
+
+.comment__ask fieldset {
+  display: grid;
+  gap: var(--space-1);
+  border: none;
+  margin: 0 0 var(--space-3);
+  padding: 0;
+}
+
+.comment__ask legend {
+  font-weight: 600;
+  margin-block-end: var(--space-1);
+  padding: 0;
+}
+
+.comment__ask label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 2rem;
+}
+
+@media (pointer: coarse) {
+  .comment__action,
+  .comment__toggle,
+  .comments__others .link-button,
+  .comment__ask label {
+    min-block-size: 2.75rem;
+  }
+}
+
 .story-header__actions {
   margin-block-start: var(--space-4);
 }

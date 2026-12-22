@@ -38,7 +38,7 @@ const PROXY_HEADERS: Record<string, string> = PROXY_KEY ? { "x-web-proxy-key": P
 // timeout here doesn't fail faster, it fails *wrongly*: every such request
 // would silently degrade to an empty page instead of waiting the extra
 // seconds for real data.
-const TIMEOUT_MS = 30000;
+export const TIMEOUT_MS = 30000;
 
 export type Article = components["schemas"]["ArticleOut"];
 export type ArticlePage = components["schemas"]["ArticlePageOut"];
@@ -384,7 +384,7 @@ export function searchArticles(params: {
 
 // --- personalised, authenticated calls ----------------------------------
 
-interface AuthContext {
+export interface AuthContext {
   accessToken: string;
   /** `null` pre-consent - see lib/consent.ts. createApiClient already omits
    * the x-session-id header on a falsy value, so `null` here needs no
@@ -393,12 +393,17 @@ interface AuthContext {
   sessionId: string | null;
 }
 
-function authedClient({ accessToken, sessionId }: AuthContext) {
+export function authedClient({ accessToken, sessionId }: AuthContext) {
   return createApiClient(API_URL, {
     accessToken,
     sessionId: sessionId ?? undefined,
     proxyKey: PROXY_KEY,
   });
+}
+
+/** For a read anyone may make, that must not go through Next's cache. */
+export function publicClient() {
+  return createApiClient(API_URL, { proxyKey: PROXY_KEY });
 }
 
 const EMPTY_FEED: FeedPage = { items: [], next_cursor: null };

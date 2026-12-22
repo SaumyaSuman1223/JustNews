@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ArticleActions } from "@/components/ArticleActions";
+import { CommentSection } from "@/components/comments/CommentSection";
 import { CoverageChips } from "@/components/CoverageChips";
 import { FollowSourceButton } from "@/components/FollowSourceButton";
 import { PublisherImage } from "@/components/PublisherImage";
@@ -291,6 +292,14 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
           <StoryCoverage locale={active.code} columns={relatedColumns} headingLevel={3} />
         </section>
       )}
+
+      <CommentSection
+        locale={active.code}
+        target={{ kind: "article", id: article.id }}
+        postTo={article.id}
+        languages={readNextLanguages}
+        path={`/${active.code}/a/${article.id}`}
+      />
 
       {primaryTopic && moreInTopic.length > 0 && (
         <section className="read-next" aria-labelledby="more-in-topic">

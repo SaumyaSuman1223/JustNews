@@ -160,7 +160,11 @@ def _own_out(row: CommentRow) -> OwnCommentOut:
     )
 
 
-# Cache, both lists: 15 s fresh and 15 s stale, shared by every reader, behind
+def _own_activity_out(own: threads.OwnActivity) -> OwnActivityOut:
+    return OwnActivityOut(comments=[_own_out(row) for row in own.comments], liked_ids=own.liked_ids)
+
+
+# Cache, all three lists: 15 s fresh and 15 s stale, shared by every reader, behind
 # a check of the switch that is never cached - turning comments off, or an
 # admin looking before they are on, must not wait for or fill anyone's cache
 # with the wrong answer. A removed comment is therefore gone within 30 s.
@@ -179,11 +183,47 @@ async def list_comments(
     async def load(s: AsyncSession) -> dict[str, Any]:
         return _page_out(
             await threads.list_threads(
-                s, article_id, languages=languages, sort=sort, cursor=cursor, limit=limit
+                s,
+                await threads.article_scope(s, article_id),
+                languages=languages,
+                sort=sort,
+                cursor=cursor,
+                limit=limit,
             )
         )
 
     key = f"comments:{article_id}:{sort}:{languages}:{limit}:{cursor or ''}"
+    return CommentPageOut.model_validate(
+        await cache.read_through(key, ttl=15, stale=15, session=session, load=load)
+    )
+
+
+@router.get("/stories/{story_id}/comments", response_model=CommentPageOut)
+async def list_story_comments(
+    story_id: int,
+    languages: str = Query(examples=["en,es"]),
+    sort: threads.Sort = "top",
+    cursor: str | None = None,
+    limit: int = Query(default=20, ge=1, le=50),
+    principal: Principal | None = Depends(optional_user),
+    session: AsyncSession = Depends(get_session),
+) -> CommentPageOut:
+    """The comments on every article in the story."""
+    await service.require_visible_to(session, principal.user_id if principal else None)
+
+    async def load(s: AsyncSession) -> dict[str, Any]:
+        return _page_out(
+            await threads.list_threads(
+                s,
+                await threads.story_scope(s, story_id),
+                languages=languages,
+                sort=sort,
+                cursor=cursor,
+                limit=limit,
+            )
+        )
+
+    key = f"story-comments:{story_id}:{sort}:{languages}:{limit}:{cursor or ''}"
     return CommentPageOut.model_validate(
         await cache.read_through(key, ttl=15, stale=15, session=session, load=load)
     )
@@ -221,8 +261,19 @@ async def list_own_comments(
     session: AsyncSession = Depends(get_beta_session),
 ) -> OwnActivityOut:
     await service.require_visible_to(session, principal.user_id)
-    own = await threads.own_activity(session, article_id, principal.user_id)
-    return OwnActivityOut(comments=[_own_out(row) for row in own.comments], liked_ids=own.liked_ids)
+    scope = await threads.article_scope(session, article_id)
+    return _own_activity_out(await threads.own_activity(session, scope, principal.user_id))
+
+
+@router.get("/stories/{story_id}/comments/mine", response_model=OwnActivityOut)
+async def list_own_story_comments(
+    story_id: int,
+    principal: Principal = Depends(require_user),
+    session: AsyncSession = Depends(get_beta_session),
+) -> OwnActivityOut:
+    await service.require_visible_to(session, principal.user_id)
+    scope = await threads.story_scope(session, story_id)
+    return _own_activity_out(await threads.own_activity(session, scope, principal.user_id))
 
 
 @router.post("/articles/{article_id}/comments", response_model=OwnCommentOut, status_code=201)

@@ -51,9 +51,24 @@ def _languages(raw: str) -> list[str]:
     return codes
 
 
+async def article_scope(session: AsyncSession, article_id: int) -> list[int]:
+    if await content_repo.get_article(session, article_id) is None:
+        raise NotFoundError(f"No article with id {article_id}.")
+    return [article_id]
+
+
+async def story_scope(session: AsyncSession, story_id: int) -> list[int]:
+    """Every report on the story: a comment belongs to one article, and a
+    story page is where they are read together."""
+    article_ids = await repo.story_article_ids(session, story_id)
+    if not article_ids:
+        raise NotFoundError(f"No story with id {story_id}.")
+    return article_ids
+
+
 async def list_threads(
     session: AsyncSession,
-    article_id: int,
+    article_ids: list[int],
     *,
     languages: str,
     sort: Sort,
@@ -63,18 +78,16 @@ async def list_threads(
     """Top is likes plus replies, newest first among equals. A stated rule,
     not a model."""
     codes = _languages(languages)
-    if await content_repo.get_article(session, article_id) is None:
-        raise NotFoundError(f"No article with id {article_id}.")
     rows = await repo.list_threads(
         session,
-        article_id,
+        article_ids,
         languages=codes,
         by_score=sort == "top",
         after=decode_comment_cursor(cursor) if cursor else None,
         limit=limit + 1,
     )
     others = await repo.count_other_languages(
-        session, languages=codes, article_id=article_id, thread_id=None
+        session, languages=codes, article_ids=article_ids, thread_id=None
     )
     return _page(rows, limit, others)
 
@@ -100,15 +113,15 @@ async def list_replies(
         limit=limit + 1,
     )
     others = await repo.count_other_languages(
-        session, languages=codes, article_id=thread.article_id, thread_id=thread_id
+        session, languages=codes, article_ids=[thread.article_id], thread_id=thread_id
     )
     return _page(rows, limit, others)
 
 
-async def own_activity(session: AsyncSession, article_id: int, user_id: UUID) -> OwnActivity:
+async def own_activity(session: AsyncSession, article_ids: list[int], user_id: UUID) -> OwnActivity:
     """What the shared, cached list cannot say: which comments are this
     reader's, held or removed ones included, and which they liked."""
     return OwnActivity(
-        comments=await repo.list_own(session, article_id, user_id, limit=MAX_OWN),
-        liked_ids=await repo.liked_ids(session, article_id, user_id),
+        comments=await repo.list_own(session, article_ids, user_id, limit=MAX_OWN),
+        liked_ids=await repo.liked_ids(session, article_ids, user_id),
     )
