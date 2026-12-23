@@ -145,9 +145,10 @@ export async function middleware(request: NextRequest) {
       },
     });
 
-    // The call itself is what triggers a refresh when the token is stale -
-    // the return value is unused here, only the cookie side effect matters.
-    await supabase.auth.getUser();
+    // Refreshes the token when it is about to expire, and otherwise reads the
+    // cookie without a network call. The session is not used here, so nothing
+    // is trusted from it; `lib/session.ts` checks the signature.
+    await supabase.auth.getSession();
   }
 
   if (sessionId) {

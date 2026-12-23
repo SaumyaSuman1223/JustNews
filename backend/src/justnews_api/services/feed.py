@@ -241,7 +241,7 @@ async def get_feed_page(
     if not unlogged.articles:
         return FeedPage(items=[], next_cursor=unlogged.next_cursor)
 
-    articles = await content_repo.attach_card_details(session, unlogged.articles)
+    articles = await content_repo.attach_card_details(session, unlogged.articles, reader_id=user_id)
 
     reasons: list[RankReason | None] = unlogged.reasons or [None] * len(unlogged.articles)
     positions = unlogged.positions or [

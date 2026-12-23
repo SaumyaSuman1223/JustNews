@@ -118,7 +118,12 @@ class TestPosting:
         mine = await client.get(f"{path}/mine", headers=_headers(writer))
         assert [c["status"] for c in mine.json()["comments"]] == ["held"]
         others = await client.get(f"{path}/mine", headers=_headers(uuid4()))
-        assert others.json() == {"comments": [], "liked_ids": []}
+        assert others.json() == {
+            "comments": [],
+            "liked_ids": [],
+            "author": {"display_name": None, "blocked": False},
+        }
+        assert mine.json()["author"]["display_name"]
 
     async def test_refusals(
         self, client: AsyncClient, session: AsyncSession, article_id: int
@@ -412,6 +417,13 @@ class TestCounts:
         )
         await session.commit()
         assert set((await counts()).values()) == {None}
+        # An admin sees them before everyone does, on cards as on the page.
+        for role, expected in (("admin", {3, 0}), ("reader", {None})):
+            headers = await make_beta_headers(session, role=role)
+            for view in ("top", "for_you"):
+                page = await client.get("/v1/discover", params={"view": view}, headers=headers)
+                shown = {item["article"]["comment_count"] for item in page.json()["items"]}
+                assert shown == expected, (role, view)
 
 
 class TestCleanBody:

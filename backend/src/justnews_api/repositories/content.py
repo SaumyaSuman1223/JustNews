@@ -9,6 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import (
     ColumnElement,
@@ -17,6 +18,7 @@ from sqlalchemy import (
     case,
     delete,
     exists,
+    false,
     func,
     or_,
     select,
@@ -37,6 +39,7 @@ from justnews_core.models import (
     Source,
     StoryCluster,
     Topic,
+    UserProfile,
 )
 
 
@@ -1001,19 +1004,31 @@ async def list_all_sources(session: AsyncSession) -> list[Source]:
 OUTLETS_PER_STORY = 3
 
 
-async def attach_card_details(session: AsyncSession, rows: list[ArticleRow]) -> list[ArticleRow]:
+async def attach_card_details(
+    session: AsyncSession, rows: list[ArticleRow], *, reader_id: UUID | None = None
+) -> list[ArticleRow]:
     """The same rows with what only a card shows: a few of the story's
-    outlets, and how many comments it has."""
-    return await _attach_comment_counts(session, await _attach_outlets(session, rows))
+    outlets, and how many comments it has. `reader_id` is whoever the page is
+    for, when it is one person's: an admin sees comments while they are off."""
+    return await _attach_comment_counts(
+        session, await _attach_outlets(session, rows), reader_id=reader_id
+    )
 
 
-async def _attach_comment_counts(session: AsyncSession, rows: list[ArticleRow]) -> list[ArticleRow]:
+async def _attach_comment_counts(
+    session: AsyncSession, rows: list[ArticleRow], *, reader_id: UUID | None
+) -> list[ArticleRow]:
     """One statement for the whole page, the switch included: every feed page
     waits for this, and the database is an ocean away."""
     if not rows:
         return rows
     stories = {row.story_cluster_id for row in rows if row.story_cluster_id is not None}
     alone = {row.id for row in rows if row.story_cluster_id is None}
+    is_admin = (
+        exists().where(UserProfile.id == reader_id, UserProfile.role == "admin")
+        if reader_id is not None
+        else false()
+    )
     counted = (
         select(
             Article.story_cluster_id.label("story_id"),
@@ -1035,7 +1050,7 @@ async def _attach_comment_counts(session: AsyncSession, rows: list[ArticleRow]) 
             select(counted.c.story_id, counted.c.alone_id, counted.c.comments)
             .select_from(FeatureFlag)
             .outerjoin(counted, true())
-            .where(FeatureFlag.key == "comments", FeatureFlag.enabled)
+            .where(FeatureFlag.key == "comments", or_(FeatureFlag.enabled, is_admin))
         )
     ).all()
     if not found:

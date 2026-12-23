@@ -2565,6 +2565,7 @@ export interface components {
         };
         /** OwnActivityOut */
         OwnActivityOut: {
+            author: components["schemas"]["CommentAuthorOut"];
             /** Comments */
             comments: components["schemas"]["OwnCommentOut"][];
             /** Liked Ids */

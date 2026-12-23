@@ -155,12 +155,17 @@ async def reason_to_hold(
         return "words"
     if _LINK.search(body):
         return "link"
-    if await repo.has_written(session, user_id, body, besides=editing):
+    has_visible, has_written = await repo.has_visible_and_written(
+        session, user_id, body, besides=editing
+    )
+    if has_written:
         return "repeat"
-    # Until one of theirs has been approved, not merely posted.
-    if not await repo.has_visible_comment(session, user_id):
-        return "first"
-    return None
+    if has_visible:
+        return None
+    # Until one of theirs has been approved, not merely posted. An admin is
+    # the person who would approve it.
+    profile = await users_repo.get_profile(session, user_id)
+    return None if profile is not None and profile.role == "admin" else "first"
 
 
 async def report(session: AsyncSession, *, user_id: UUID, comment_id: int, reason: str) -> None:
