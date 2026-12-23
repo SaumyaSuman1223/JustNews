@@ -27,6 +27,12 @@ Comments on articles, with one level of replies, as set out in
   not wait: they are who would approve it.
 - **Attached to the article.** Stories are regrouped as reports arrive, and a
   conversation must not move with them.
+- **Opened where the reader is.** A card's comments open in a panel over the
+  page; on an article or a story they arrive with it. The list is shared and
+  cached for 15 seconds, and the reader's own part is asked for separately so
+  the list never waits for it.
+- **What a reader does shows at once** and is undone if the API refuses. A
+  comment that fails to send stays, with its text, to be sent again.
 - **Likes and replies are counted when read.** Row-level security lets people
   change only their own comments, so a stored count would need a way round it.
 

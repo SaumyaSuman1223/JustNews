@@ -170,6 +170,26 @@ export function CommentIcon(props: IconProps) {
   );
 }
 
+export function LikeIcon({ filled, ...props }: IconProps & { filled?: boolean }) {
+  return (
+    <Icon {...props}>
+      <path
+        fill={filled ? "currentColor" : "none"}
+        d="M7.5 10.5 11.3 3c1.5 0 2.6 1.2 2.4 2.7L13.2 9h5.1a2 2 0 0 1 2 2.4l-1.3 6.9a2 2 0 0 1-2 1.7H7.5"
+      />
+      <path fill={filled ? "currentColor" : "none"} d="M3.8 10.5h3.7V20H3.8z" />
+    </Icon>
+  );
+}
+
+export function SortIcon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 7h16M4 12h10M4 17h5" />
+    </Icon>
+  );
+}
+
 export function MoreIcon(props: IconProps) {
   return (
     <Icon {...props}>

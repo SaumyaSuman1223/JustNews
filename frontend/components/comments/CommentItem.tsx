@@ -5,8 +5,23 @@ import { useRef, useState } from "react";
 
 import { CommentForm } from "@/components/comments/CommentForm";
 import {
+  afterShowing,
+  Avatar,
+  CommentSkeleton,
+  failureKey,
+  Menu,
+  merge,
+  OtherLanguages,
+  OutgoingComment,
+  ReportForm,
+  useOutgoing,
+  type MenuItem,
+  type OtherLanguage,
+  type Outgoing,
+} from "@/components/comments/parts";
+import { ChevronDownIcon, LikeIcon, MoreIcon } from "@/components/icons";
+import {
   callComments,
-  REPORT_REASONS,
   type CommentPage,
   type CommentView,
   type OwnComment,
@@ -21,8 +36,9 @@ import {
   type LocaleCode,
   type MessageKey,
 } from "@/lib/i18n";
+import { useHydrated } from "@/lib/useHydrated";
 
-/** What every comment on the page shares. */
+/** What every comment in a conversation shares. */
 export interface CommentContext {
   locale: LocaleCode;
   /** The reader's languages, as the API takes them. */
@@ -30,108 +46,57 @@ export interface CommentContext {
   /** Where to sign in, or null when they already have. */
   loginHref: string | null;
   canWrite: boolean;
-  needsName: boolean;
+  name: string | null;
   own: ReadonlyMap<number, OwnComment>;
   liked: ReadonlySet<number>;
-  /** One that everyone could see is gone. */
-  onDeleted: () => void;
-  /** Posts a comment, choosing a name first if one is given. */
-  post: (
-    articleId: number,
-    body: string,
-    name: string | null,
-    replyToId: number | null,
-  ) => Promise<Outcome<OwnComment> & { failure?: MessageKey }>;
+  /** One that everyone could see is gone, or back after that failed. */
+  onCount: (change: 1 | -1) => void;
+  /** Null when the name is theirs; otherwise what to say. */
+  setName: (name: string) => Promise<MessageKey | null>;
+  post: (entry: Outgoing) => Promise<Outcome<OwnComment>>;
 }
 
 type Mode = "view" | "reply" | "edit" | "report" | "delete";
 
-export function failureKey(outcome: { status: number; limit?: string }): MessageKey {
-  if (outcome.status === 401) return "comments.error.signedOut";
-  if (outcome.status === 403) return "comments.error.notAllowed";
-  if (outcome.status === 404) return "comments.error.gone";
-  if (outcome.status === 422) return "comments.error.body";
-  if (outcome.status === 429) {
-    if (outcome.limit === "day") return "comments.error.day";
-    return outcome.limit === "interval" ? "comments.error.interval" : "error.rateLimited";
-  }
-  return "comments.error.generic";
-}
-
-/** Comments left out by language, and where the next of them starts. */
-export interface OtherLanguage {
-  language: string;
-  count: number;
-  cursor?: string | null;
-}
-
-/** What is still left out once a page in one of the languages is shown. */
-export function afterShowing(
-  others: OtherLanguage[],
-  shown: OtherLanguage,
-  page: CommentPage,
-): OtherLanguage[] {
-  if (!page.next_cursor) return others.filter((entry) => entry.language !== shown.language);
-  return others.map((entry) =>
-    entry.language === shown.language
-      ? {
-          ...entry,
-          count: Math.max(1, entry.count - page.items.length),
-          cursor: page.next_cursor,
-        }
-      : entry,
-  );
-}
-
-/** Adds what is not there yet; the API can repeat one that moved pages. */
-export function merge(current: CommentView[], added: CommentView[]): CommentView[] {
-  const seen = new Set(current.map((comment) => comment.id));
-  return [...current, ...added.filter((comment) => !seen.has(comment.id))];
-}
+/** Longer than this starts folded, so one comment cannot fill the screen. */
+const FOLD_LENGTH = 420;
+const FOLD_LINES = 6;
 
 export function CommentItem({
   comment: initial,
   context,
-  onReplied,
+  onReply,
 }: {
   comment: CommentView;
   context: CommentContext;
-  /** Set on a reply: its thread adds the answer to it. */
-  onReplied?: (reply: OwnComment) => void;
+  /** Set on a reply: its thread sends the answer to it. */
+  onReply?: (body: string, to: CommentView) => void;
 }) {
   const { locale } = context;
-  const [comment, setComment] = useState(initial);
-  const [own, setOwn] = useState(context.own.get(initial.id));
-  const [liked, setLiked] = useState(context.liked.has(initial.id));
-  // As of when it was shown; the API has the last word when it is used.
-  const [editable] = useState(() => {
-    const mine = context.own.get(initial.id);
-    return mine !== undefined && Date.parse(mine.editable_until) > Date.now();
-  });
+  useHydrated();
+  // What the reader has changed since the list was read.
+  const [edited, setEdited] = useState<OwnComment | null>(null);
+  const [deleted, setDeleted] = useState(false);
+  const [likedNow, setLikedNow] = useState<boolean | null>(null);
   const [mode, setMode] = useState<Mode>("view");
+  const [draft, setDraft] = useState<string | null>(null);
+  const [folded, setFolded] = useState(true);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<MessageKey | null>(null);
   const [failure, setFailure] = useState<MessageKey | null>(null);
 
-  // A reader's own replies that nobody else can see are not in the thread's
-  // count or its list, so they are added to both here.
-  const hiddenReplies = [...context.own.values()]
-    .filter((mine) => mine.thread_id === initial.id && mine.status !== "visible")
-    .sort((a, b) => a.id - b.id);
-  const [replies, setReplies] = useState<CommentView[] | null>(null);
-  const [loaded, setLoaded] = useState(false);
-  const [nextReplies, setNextReplies] = useState<string | null>(null);
-  const [others, setOthers] = useState<OtherLanguage[]>([]);
-  const [open, setOpen] = useState(false);
-  const [addedReplies, setAddedReplies] = useState(0);
-  const replyCount = initial.reply_count + hiddenReplies.length + addedReplies;
+  const own = edited ?? context.own.get(initial.id);
+  const comment: CommentView = edited ?? initial;
+  const gone = deleted || initial.deleted;
+  const likedBefore = context.liked.has(initial.id);
+  const liked = likedNow ?? likedBefore;
+  const likeCount = Math.max(0, initial.like_count + Number(liked) - Number(likedBefore));
 
   const trigger = useRef<HTMLButtonElement | null>(null);
   const line = useRef<HTMLParagraphElement>(null);
   const noticeLine = useRef<HTMLParagraphElement>(null);
 
-  function start(next: Mode, button: HTMLButtonElement) {
-    trigger.current = button;
+  function start(next: Mode) {
     setFailure(null);
     setNotice(null);
     setMode(next);
@@ -139,51 +104,68 @@ export function CommentItem({
 
   function close() {
     setMode("view");
+    setDraft(null);
     // The button can take focus again only after this render.
     requestAnimationFrame(() => trigger.current?.focus());
   }
 
+  // One request at a time, always ending on the reader's last choice.
+  const likeWanted = useRef(false);
+  const likeSending = useRef(false);
   async function toggleLike() {
-    const next = !liked;
-    const step = next ? 1 : -1;
-    setLiked(next);
-    setComment((current) => ({ ...current, like_count: current.like_count + step }));
+    likeWanted.current = !liked;
+    setLikedNow(!liked);
     setFailure(null);
-    const outcome = await callComments(`/${comment.id}/like`, next ? "PUT" : "DELETE");
-    if (outcome.ok) return;
-    setLiked(!next);
-    setComment((current) => ({ ...current, like_count: current.like_count - step }));
-    setFailure(failureKey(outcome));
+    if (likeSending.current) return;
+    likeSending.current = true;
+    let sent = liked;
+    while (sent !== likeWanted.current) {
+      const next = likeWanted.current;
+      const outcome = await callComments(`/${initial.id}/like`, next ? "PUT" : "DELETE");
+      if (!outcome.ok) {
+        setLikedNow(sent);
+        setFailure(failureKey(outcome));
+        break;
+      }
+      sent = next;
+    }
+    likeSending.current = false;
   }
 
   async function saveEdit(body: string): Promise<MessageKey | null> {
-    const outcome = await callComments<OwnComment>(`/${comment.id}`, "PATCH", { body });
-    if (!outcome.ok) {
-      return outcome.status === 409 ? "comments.error.tooLate" : failureKey(outcome);
-    }
-    setComment((current) => ({ ...current, body: outcome.data.body, edited: outcome.data.edited }));
-    setOwn(outcome.data);
-    close();
+    if (!own || body === comment.body) return null;
+    const before = edited;
+    setEdited({ ...own, ...comment, body, edited: true, status: own.status });
+    void callComments<OwnComment>(`/${initial.id}`, "PATCH", { body }).then((outcome) => {
+      if (outcome.ok) {
+        setEdited(outcome.data);
+        return;
+      }
+      // Back to what readers see, with what was written still in the box.
+      setEdited(before);
+      setDraft(body);
+      setMode("edit");
+      setFailure(outcome.status === 409 ? "comments.error.tooLate" : failureKey(outcome));
+    });
     return null;
   }
 
   async function remove() {
-    setBusy(true);
-    const outcome = await callComments(`/${comment.id}`, "DELETE");
-    setBusy(false);
-    if (!outcome.ok) {
-      setFailure(failureKey(outcome));
-      return;
-    }
-    setComment((current) => ({ ...current, deleted: true, body: "", author_name: null }));
-    if (!own || own.status === "visible") context.onDeleted();
+    const counted = !own || own.status === "visible";
     setMode("view");
+    setDeleted(true);
+    if (counted) context.onCount(-1);
     requestAnimationFrame(() => line.current?.focus());
+    const outcome = await callComments(`/${initial.id}`, "DELETE");
+    if (outcome.ok || outcome.status === 404) return;
+    setDeleted(false);
+    if (counted) context.onCount(1);
+    setFailure(failureKey(outcome));
   }
 
   async function report(reason: ReportReason) {
     setBusy(true);
-    const outcome = await callComments(`/${comment.id}/report`, "POST", { reason });
+    const outcome = await callComments(`/${initial.id}/report`, "POST", { reason });
     setBusy(false);
     if (!outcome.ok) {
       setFailure(failureKey(outcome));
@@ -191,346 +173,386 @@ export function CommentItem({
     }
     setNotice("comments.reported");
     setMode("view");
-    // The report button is gone now, so focus goes to what took its place.
     requestAnimationFrame(() => noticeLine.current?.focus());
   }
 
-  async function loadReplies(cursor?: string | null) {
-    setBusy(true);
-    setFailure(null);
-    const outcome = await fetchReplies(context.languages, cursor);
-    setBusy(false);
-    if (!outcome.ok) {
-      setFailure(failureKey(outcome));
-      return;
-    }
-    setReplies((current) => merge(current ?? [], outcome.data.items));
-    setNextReplies(outcome.data.next_cursor);
-    if (!cursor) setOthers(outcome.data.other_languages);
-    setLoaded(true);
-  }
-
-  async function showLanguage(entry: OtherLanguage) {
-    setBusy(true);
-    setFailure(null);
-    const outcome = await fetchReplies(entry.language, entry.cursor);
-    setBusy(false);
-    if (!outcome.ok) {
-      setFailure(failureKey(outcome));
-      return;
-    }
-    setReplies((current) => merge(current ?? [], outcome.data.items));
-    setOthers((current) => afterShowing(current, entry, outcome.data));
-  }
-
-  function fetchReplies(languages: string, cursor?: string | null) {
-    const query = new URLSearchParams({ languages, ...(cursor ? { cursor } : {}) });
-    return callComments<CommentPage>(`/${initial.id}/replies?${query}`);
-  }
-
-  function toggleReplies() {
-    setOpen(!open);
-    if (!open && !loaded) void loadReplies();
-  }
-
-  function addReply(reply: OwnComment) {
-    // One waiting for review is already counted, with the reader's own.
-    if (reply.status === "visible") setAddedReplies((count) => count + 1);
-    setReplies((current) => merge(current ?? [], [reply]));
-    setOpen(true);
-    if (!loaded && initial.reply_count > 0) void loadReplies();
-  }
+  const thread = useThread(initial, context);
 
   async function sendReply(body: string, name: string | null): Promise<MessageKey | null> {
-    const outcome = await context.post(comment.article_id, body, name, comment.id);
-    if (!outcome.ok) return outcome.failure ?? failureKey(outcome);
-    (onReplied ?? addReply)(outcome.data);
-    close();
+    if (name !== null) {
+      const refused = await context.setName(name);
+      if (refused) return refused;
+    }
+    (onReply ?? thread.send)(body, comment);
     return null;
   }
 
-  const likeLabel =
-    comment.like_count > 0
-      ? `${t(locale, "comments.like")} ${comment.like_count}`
-      : t(locale, "comments.like");
+  function menuItems(): MenuItem[] {
+    const items: MenuItem[] = [];
+    const editable = own !== undefined && Date.parse(own.editable_until) > Date.now();
+    if (own && own.status !== "removed" && context.canWrite && editable) {
+      items.push({
+        key: "edit",
+        label: t(locale, "comments.edit"),
+        onSelect: () => start("edit"),
+      });
+    }
+    items.push(
+      own
+        ? {
+            key: "delete",
+            label: t(locale, "comments.delete"),
+            onSelect: () => start("delete"),
+          }
+        : {
+            key: "report",
+            label: t(locale, "comments.report"),
+            onSelect: () => start("report"),
+          },
+    );
+    return items;
+  }
+
   const isPublic = !own || own.status === "visible";
   const author = comment.author_name ?? t(locale, "comments.deletedAccount");
-  const shownReplies = merge(replies ?? [], hiddenReplies).sort((a, b) => a.id - b.id);
+  const long = comment.body.length > FOLD_LENGTH || comment.body.split("\n").length > FOLD_LINES;
+  const like = (
+    <>
+      <LikeIcon filled={liked} />
+      {likeCount > 0 && <span>{new Intl.NumberFormat(locale).format(likeCount)}</span>}
+    </>
+  );
+  const likeLabel =
+    likeCount > 0 ? `${t(locale, "comments.like")} ${likeCount}` : t(locale, "comments.like");
 
   return (
     <li className="comment">
-      {comment.deleted ? (
-        <p className="comment__gone" ref={line} tabIndex={-1}>
-          {t(locale, "comments.deleted")}
-        </p>
+      {gone ? (
+        <span className="avatar" aria-hidden="true" />
       ) : (
-        <>
-          <p className="comment__meta">
-            <bdi className="comment__author">{author}</bdi>
-            <time dateTime={comment.created_at} suppressHydrationWarning>
-              {formatRelativeTime(comment.created_at, locale)}
-            </time>
-            {comment.edited && <span>{t(locale, "comments.edited")}</span>}
-            {comment.language !== locale && (
-              <span className="badge">
-                {languageName(comment.language, locale, { capitalize: true })}
-              </span>
-            )}
+        <Avatar name={comment.author_name} />
+      )}
+      <div className="comment__main">
+        {gone ? (
+          <p className="comment__gone" ref={line} tabIndex={-1}>
+            {t(locale, "comments.deleted")}
           </p>
-          {own && own.status !== "visible" && (
-            <p className="comment__status">
-              {t(locale, own.status === "held" ? "comments.held" : "comments.removed")}
+        ) : (
+          <>
+            <p className="comment__meta">
+              <bdi className="comment__author">{author}</bdi>
+              <time dateTime={comment.created_at} suppressHydrationWarning>
+                {formatRelativeTime(comment.created_at, locale)}
+              </time>
+              {comment.edited && <span>({t(locale, "comments.edited")})</span>}
+              {comment.language !== locale && (
+                <span>{languageName(comment.language, locale, { capitalize: true })}</span>
+              )}
             </p>
-          )}
-          {comment.reply_to_name && (
-            <p className="comment__answering">
-              {t(locale, "comments.replyTo", { name: comment.reply_to_name })}
-            </p>
-          )}
+            {comment.reply_to_name && (
+              <p className="comment__answering">
+                {t(locale, "comments.replyTo", { name: comment.reply_to_name })}
+              </p>
+            )}
 
-          {mode === "edit" ? (
-            <CommentForm
-              locale={locale}
-              label={t(locale, "comments.edit")}
-              submitLabel={t(locale, "comments.save")}
-              initialBody={comment.body}
-              autoFocus
-              onSubmit={saveEdit}
-              onCancel={close}
-            />
-          ) : (
-            <p className="comment__body" lang={comment.language} dir="auto">
-              {comment.body}
-            </p>
-          )}
-
-          {/* Hidden, not removed: focus comes back to these buttons. */}
-          <div className="comment__actions" hidden={mode !== "view"}>
-            {isPublic &&
-              (context.loginHref ? (
-                <>
-                  <Link className="comment__action" href={context.loginHref}>
-                    {likeLabel}
-                  </Link>
-                  <Link className="comment__action" href={context.loginHref}>
-                    {t(locale, "comments.reply")}
-                  </Link>
-                </>
-              ) : (
-                <>
+            {mode === "edit" ? (
+              <CommentForm
+                locale={locale}
+                label={t(locale, "comments.edit")}
+                submitLabel={t(locale, "comments.save")}
+                initialBody={draft ?? comment.body}
+                name={context.name}
+                avatar={false}
+                startOpen
+                onSubmit={saveEdit}
+                onClose={close}
+              />
+            ) : (
+              <>
+                <p
+                  className="comment__body"
+                  lang={comment.language}
+                  dir="auto"
+                  data-folded={(long && folded) || undefined}
+                >
+                  {comment.body}
+                </p>
+                {long && (
                   <button
                     type="button"
-                    className="comment__action"
-                    aria-pressed={liked}
-                    onClick={() => void toggleLike()}
+                    className="comment__fold"
+                    aria-expanded={!folded}
+                    onClick={() => setFolded(!folded)}
                   >
-                    {likeLabel}
+                    {t(locale, folded ? "comments.readMore" : "comments.readLess")}
                   </button>
-                  {context.canWrite && (
+                )}
+              </>
+            )}
+            {own && own.status !== "visible" && (
+              <p className="comment__status">
+                {t(locale, own.status === "held" ? "comments.held" : "comments.removed")}
+              </p>
+            )}
+
+            {/* Hidden, not removed: focus comes back to these buttons. */}
+            <div className="comment__actions" hidden={mode === "edit" || mode === "delete"}>
+              {isPublic &&
+                (context.loginHref ? (
+                  <>
+                    <Link
+                      className="comment__action comment__like"
+                      href={context.loginHref}
+                      aria-label={likeLabel}
+                    >
+                      {like}
+                    </Link>
+                    <Link className="comment__action" href={context.loginHref}>
+                      {t(locale, "comments.reply")}
+                    </Link>
+                  </>
+                ) : (
+                  <>
                     <button
                       type="button"
-                      className="comment__action"
-                      onClick={(event) => start("reply", event.currentTarget)}
+                      className="comment__action comment__like"
+                      aria-pressed={liked}
+                      aria-label={likeLabel}
+                      onClick={() => void toggleLike()}
                     >
-                      {t(locale, "comments.reply")}
+                      {like}
                     </button>
-                  )}
-                </>
-              ))}
-            {own && own.status !== "removed" && context.canWrite && editable && (
-              <button
-                type="button"
-                className="comment__action"
-                onClick={(event) => start("edit", event.currentTarget)}
-              >
-                {t(locale, "comments.edit")}
-              </button>
-            )}
-            {own && (
-              <button
-                type="button"
-                className="comment__action"
-                onClick={(event) => start("delete", event.currentTarget)}
-              >
-                {t(locale, "comments.delete")}
-              </button>
-            )}
-            {!own && !context.loginHref && notice !== "comments.reported" && (
-              <button
-                type="button"
-                className="comment__action"
-                onClick={(event) => start("report", event.currentTarget)}
-              >
-                {t(locale, "comments.report")}
-              </button>
-            )}
-          </div>
-
-          {mode === "delete" && (
-            <div className="comment__ask" role="group" aria-label={t(locale, "comments.delete")}>
-              <p>{t(locale, "comments.deleteConfirm")}</p>
-              <div className="comment-form__buttons">
-                <button
-                  type="button"
-                  className="button button--primary"
-                  disabled={busy}
-                  autoFocus
-                  onClick={() => void remove()}
-                >
-                  {t(locale, "comments.delete")}
-                </button>
-                <button type="button" className="button button--secondary" onClick={close}>
-                  {t(locale, "comments.cancel")}
-                </button>
-              </div>
+                    {context.canWrite && (
+                      <button
+                        type="button"
+                        className="comment__action"
+                        ref={trigger}
+                        aria-expanded={mode === "reply"}
+                        onClick={() => start("reply")}
+                      >
+                        {t(locale, "comments.reply")}
+                      </button>
+                    )}
+                  </>
+                ))}
             </div>
-          )}
-          {mode === "report" && (
-            <ReportForm locale={locale} busy={busy} onSend={report} onCancel={close} />
-          )}
-          {mode === "reply" && (
-            <CommentForm
-              locale={locale}
-              label={t(locale, "comments.replyTo", { name: author })}
-              submitLabel={t(locale, "comments.reply")}
-              askName={context.needsName}
-              autoFocus
-              onSubmit={sendReply}
-              onCancel={close}
-            />
-          )}
-        </>
-      )}
 
-      <p className="comment__notice" role="status" ref={noticeLine} tabIndex={-1}>
-        {notice && t(locale, notice)}
-      </p>
-      {failure && (
-        <p className="form-error" role="alert">
-          {t(locale, failure)}
+            {mode === "delete" && (
+              <div className="comment__ask" role="group" aria-label={t(locale, "comments.delete")}>
+                <p>{t(locale, "comments.deleteConfirm")}</p>
+                <div className="comment-form__buttons">
+                  <button type="button" className="comment-form__cancel" onClick={close}>
+                    {t(locale, "comments.cancel")}
+                  </button>
+                  <button
+                    type="button"
+                    className="button button--primary"
+                    autoFocus
+                    onClick={() => void remove()}
+                  >
+                    {t(locale, "comments.delete")}
+                  </button>
+                </div>
+              </div>
+            )}
+            {mode === "report" && (
+              <ReportForm locale={locale} busy={busy} onSend={report} onCancel={close} />
+            )}
+            {mode === "reply" && (
+              <CommentForm
+                locale={locale}
+                label={t(locale, "comments.addReply")}
+                submitLabel={t(locale, "comments.reply")}
+                name={context.name}
+                askName={context.name === null}
+                startOpen
+                onSubmit={sendReply}
+                onClose={close}
+              />
+            )}
+          </>
+        )}
+
+        <p className="comment__notice" role="status" ref={noticeLine} tabIndex={-1}>
+          {notice && t(locale, notice)}
         </p>
-      )}
-
-      {!onReplied && replyCount > 0 && (
-        <button
-          type="button"
-          className="link-button comment__toggle"
-          aria-expanded={open}
-          onClick={toggleReplies}
-        >
-          {open
-            ? t(locale, "comments.hideReplies")
-            : tPlural(locale, "comments.replies", replyCount)}
-        </button>
-      )}
-      {open && !onReplied && (
-        <>
-          <ul className="comment__replies">
-            {shownReplies.map((reply) => (
-              <CommentItem key={reply.id} comment={reply} context={context} onReplied={addReply} />
-            ))}
-          </ul>
-          {nextReplies && (
-            <button
-              type="button"
-              className="link-button comment__toggle"
-              disabled={busy}
-              onClick={() => void loadReplies(nextReplies)}
-            >
-              {t(locale, "comments.moreReplies")}
-            </button>
-          )}
-          <div className="comment__more">
-            {" "}
-            <OtherLanguages
-              locale={locale}
-              others={others}
-              disabled={busy}
-              onShow={(entry) => void showLanguage(entry)}
-            />
-          </div>
-        </>
+        {failure && (
+          <p className="form-error" role="alert">
+            {t(locale, failure)}
+          </p>
+        )}
+        {!onReply && thread.view}
+      </div>
+      {!gone && !context.loginHref && notice !== "comments.reported" && (
+        <Menu
+          className="comment__menu"
+          label={t(locale, "discover.more")}
+          trigger={<MoreIcon />}
+          items={menuItems}
+        />
       )}
     </li>
   );
 }
 
-/** Comments in languages the reader did not ask for: said, not shown. */
-export function OtherLanguages({
-  locale,
-  others,
-  disabled,
-  onShow,
-}: {
-  locale: LocaleCode;
-  others: OtherLanguage[];
-  disabled: boolean;
-  onShow: (entry: OtherLanguage) => void;
-}) {
-  if (others.length === 0) return null;
-  return (
-    <p className="comments__others">
-      {others.map((entry) => (
-        <button
-          key={entry.language}
-          type="button"
-          className="link-button"
-          disabled={disabled}
-          onClick={() => onShow(entry)}
-        >
-          {tPlural(locale, "comments.inLanguage", entry.count, {
-            language: languageName(entry.language, locale),
-          })}
-        </button>
-      ))}
-    </p>
-  );
-}
+/** The replies under a comment: fetched as the pointer reaches them, or when
+ * they are opened. */
+function useThread(parent: CommentView, context: CommentContext) {
+  const { locale, languages } = context;
+  const [open, setOpen] = useState(false);
+  const [replies, setReplies] = useState<CommentView[]>([]);
+  const [loaded, setLoaded] = useState(false);
+  const [next, setNext] = useState<string | null>(null);
+  const [others, setOthers] = useState<OtherLanguage[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [failure, setFailure] = useState<MessageKey | null>(null);
+  const [added, setAdded] = useState<OwnComment[]>([]);
+  const first = useRef<Promise<Outcome<CommentPage>> | null>(null);
 
-function ReportForm({
-  locale,
-  busy,
-  onSend,
-  onCancel,
-}: {
-  locale: LocaleCode;
-  busy: boolean;
-  onSend: (reason: ReportReason) => Promise<void>;
-  onCancel: () => void;
-}) {
-  const [reason, setReason] = useState<ReportReason>("spam");
-  return (
-    <form
-      className="comment__ask"
-      onSubmit={(event) => {
-        event.preventDefault();
-        void onSend(reason);
-      }}
-    >
-      <fieldset>
-        <legend>{t(locale, "comments.reportWhy")}</legend>
-        {REPORT_REASONS.map((option, index) => (
-          <label key={option}>
-            <input
-              type="radio"
-              name="reason"
-              value={option}
-              checked={reason === option}
-              autoFocus={index === 0}
-              onChange={() => setReason(option)}
-            />
-            {t(locale, `comments.reason.${option}`)}
-          </label>
-        ))}
-      </fieldset>
-      <div className="comment-form__buttons">
-        <button type="submit" className="button button--primary" disabled={busy}>
-          {t(locale, "comments.reportSend")}
-        </button>
-        <button type="button" className="button button--secondary" onClick={onCancel}>
-          {t(locale, "comments.cancel")}
-        </button>
-      </div>
-    </form>
+  const { outgoing, send, retry, discard } = useOutgoing(context.post, (reply) =>
+    setAdded((current) => [...current, reply]),
   );
+
+  // A reader's own replies that nobody else can see are not in the thread's
+  // count or its list, so they are added to both here.
+  const addedIds = new Set(added.map((reply) => reply.id));
+  const hidden = [...context.own.values()].filter(
+    (mine) => mine.thread_id === parent.id && mine.status !== "visible" && !addedIds.has(mine.id),
+  );
+  const shown = merge<CommentView>([...added, ...hidden], replies).sort((a, b) => a.id - b.id);
+  const count =
+    loaded && !next && others.length === 0
+      ? shown.length
+      : parent.reply_count + hidden.length + added.length;
+
+  function read(language: string, cursor?: string | null) {
+    const query = new URLSearchParams({ languages: language, ...(cursor ? { cursor } : {}) });
+    return callComments<CommentPage>(`/${parent.id}/replies?${query}`);
+  }
+
+  function prefetch() {
+    if (!loaded && parent.reply_count > 0) first.current ??= read(languages);
+    return first.current;
+  }
+
+  async function show(request: Promise<Outcome<CommentPage>> | null, entry?: OtherLanguage) {
+    if (!request) return;
+    setBusy(true);
+    setFailure(null);
+    const outcome = await request;
+    setBusy(false);
+    if (!outcome.ok) {
+      first.current = null;
+      setFailure(failureKey(outcome));
+      return;
+    }
+    setReplies((current) => merge(current, outcome.data.items));
+    if (entry) {
+      setOthers((current) => afterShowing(current, entry, outcome.data));
+      return;
+    }
+    setNext(outcome.data.next_cursor);
+    if (!loaded) setOthers(outcome.data.other_languages);
+    setLoaded(true);
+  }
+
+  function openThread() {
+    setOpen(true);
+    if (!loaded && !busy) void show(prefetch());
+  }
+
+  return {
+    send: (body: string, to: CommentView) => {
+      openThread();
+      send({
+        body,
+        articleId: parent.article_id,
+        replyToId: to.id,
+        replyToName: to.id === parent.id ? null : to.author_name,
+      });
+    },
+    view: (count > 0 || outgoing.length > 0) && (
+      <div className="comment__thread">
+        {count > 0 && (
+          <button
+            type="button"
+            className="comment__toggle"
+            aria-expanded={open}
+            onPointerEnter={() => void prefetch()}
+            onClick={() => (open ? setOpen(false) : openThread())}
+          >
+            <ChevronDownIcon />
+            {tPlural(locale, "comments.replies", count)}
+          </button>
+        )}
+        {open && (
+          <>
+            <ul className="comment__replies">
+              {shown.map((reply) => (
+                <CommentItem
+                  key={reply.id}
+                  comment={reply}
+                  context={context}
+                  onReply={(body, to) =>
+                    send({
+                      body,
+                      articleId: parent.article_id,
+                      replyToId: to.id,
+                      replyToName: to.author_name,
+                    })
+                  }
+                />
+              ))}
+              {[...outgoing].reverse().map((entry) => (
+                <OutgoingComment
+                  key={`sending-${entry.key}`}
+                  locale={locale}
+                  name={context.name}
+                  entry={entry}
+                  onRetry={() => retry(entry)}
+                  onDiscard={() => discard(entry.key)}
+                />
+              ))}
+            </ul>
+            {busy && (
+              <CommentSkeleton
+                locale={locale}
+                rows={loaded ? 1 : Math.min(parent.reply_count, 3)}
+              />
+            )}
+            {failure && (
+              <p className="form-error" role="alert">
+                {t(locale, failure)}{" "}
+                {!loaded && (
+                  <button
+                    type="button"
+                    className="link-button"
+                    onClick={() => void show(prefetch())}
+                  >
+                    {t(locale, "discover.retry")}
+                  </button>
+                )}
+              </p>
+            )}
+            {next && (
+              <button
+                type="button"
+                className="comment__toggle"
+                disabled={busy}
+                onClick={() => void show(read(languages, next))}
+              >
+                {t(locale, "comments.moreReplies")}
+              </button>
+            )}
+            <OtherLanguages
+              locale={locale}
+              others={others}
+              disabled={busy}
+              onShow={(entry) => void show(read(entry.language, entry.cursor), entry)}
+            />
+          </>
+        )}
+      </div>
+    ),
+  };
 }

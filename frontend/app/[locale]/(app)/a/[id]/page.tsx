@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { ArticleActions } from "@/components/ArticleActions";
-import { CommentSection } from "@/components/comments/CommentSection";
+import { Comments } from "@/components/comments/Comments";
 import { CoverageChips } from "@/components/CoverageChips";
 import { FollowSourceButton } from "@/components/FollowSourceButton";
 import { PublisherImage } from "@/components/PublisherImage";
@@ -293,12 +293,13 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
         </section>
       )}
 
-      <CommentSection
+      <Comments
         locale={active.code}
         target={{ kind: "article", id: article.id }}
         postTo={article.id}
         languages={readNextLanguages}
         path={`/${active.code}/a/${article.id}`}
+        auth={auth}
       />
 
       {primaryTopic && moreInTopic.length > 0 && (

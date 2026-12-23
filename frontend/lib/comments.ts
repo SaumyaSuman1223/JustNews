@@ -15,18 +15,20 @@ export interface CommentTarget {
   id: number;
 }
 
+/** What a list request names, or null when it names nothing. */
+export function targetFrom(params: URLSearchParams): CommentTarget | null {
+  const kind = params.get("kind");
+  const id = Number(params.get("id"));
+  if ((kind !== "article" && kind !== "story") || !Number.isSafeInteger(id) || id < 1) return null;
+  return { kind, id };
+}
+
 /** The signed-in reader, as the section needs them. */
 export interface CommentViewer {
   name: string | null;
   blocked: boolean;
   comments: OwnComment[];
   likedIds: number[];
-}
-
-export interface CommentsResponse {
-  page: CommentPage;
-  /** Null when signed out. Only on the first page. */
-  viewer: CommentViewer | null;
 }
 
 export type Outcome<T> = { ok: true; data: T } | { ok: false; status: number; limit?: string };
@@ -43,6 +45,8 @@ export async function callComments<T>(
       method,
       headers: body === undefined ? undefined : { "content-type": "application/json" },
       body: body === undefined ? undefined : JSON.stringify(body),
+      // What is shown as done must reach us even if the tab closes now.
+      keepalive: method !== "GET",
     });
     const payload = await response.json().catch(() => null);
     if (response.ok) return { ok: true, data: payload as T };
@@ -50,6 +54,25 @@ export async function callComments<T>(
   } catch {
     return { ok: false, status: 0 };
   }
+}
+
+export function fetchComments(
+  target: CommentTarget,
+  query: { languages: string; sort: CommentSort; cursor?: string | null },
+): Promise<Outcome<CommentPage>> {
+  const params = new URLSearchParams({
+    kind: target.kind,
+    id: String(target.id),
+    sort: query.sort,
+    languages: query.languages,
+    ...(query.cursor ? { cursor: query.cursor } : {}),
+  });
+  return callComments<CommentPage>(`?${params}`);
+}
+
+export function fetchViewer(target: CommentTarget): Promise<Outcome<CommentViewer>> {
+  const params = new URLSearchParams({ kind: target.kind, id: String(target.id) });
+  return callComments<CommentViewer>(`/mine?${params}`);
 }
 
 /** The language a comment is filed under: Hindi when it is written in

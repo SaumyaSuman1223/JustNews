@@ -2,13 +2,15 @@ import type { ReactNode } from "react";
 import { notFound } from "next/navigation";
 import { cookies, headers } from "next/headers";
 
+import { CommentsPanel } from "@/components/comments/CommentsPanel";
 import { MobileTabBar } from "@/components/MobileTabBar";
 import { ReaderShortcuts } from "@/components/ReaderShortcuts";
 import { Sidebar } from "@/components/Sidebar";
 import { MobileTopBar } from "@/components/SidebarControls";
 import { getMe } from "@/lib/api";
 import { getBrowsingSessionId } from "@/lib/browsingSession";
-import { getLocale, isLocaleCode, t } from "@/lib/i18n";
+import { chosenLanguages } from "@/lib/discover";
+import { getLocale, isLocaleCode, readerLanguages, t } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 import { SIDEBAR_COOKIE } from "@/lib/sidebarCookie";
 
@@ -75,6 +77,11 @@ export default async function AppShellLayout({
       </div>
       <MobileTabBar locale={active.code} pathname={pathname} signedIn={Boolean(session)} />
       <ReaderShortcuts locale={active.code} />
+      <CommentsPanel
+        locale={active.code}
+        languages={readerLanguages(await chosenLanguages(profile), active.code)}
+        signedIn={session !== null}
+      />
     </>
   );
 }
