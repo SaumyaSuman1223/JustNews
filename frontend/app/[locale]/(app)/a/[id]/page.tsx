@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { Suspense } from "react";
 
 import { ArticleActions } from "@/components/ArticleActions";
 import { Comments } from "@/components/comments/Comments";
@@ -16,11 +17,11 @@ import {
   getFollowedSources,
   getSaves,
   getStory,
+  type Article,
 } from "@/lib/api";
 import { curatedTopicLabel } from "@/lib/curatedTopics";
 import { discoverReader } from "@/lib/discover";
 import { viewHref } from "@/lib/discoverView";
-import { getBrowsingSessionId } from "@/lib/browsingSession";
 import {
   formatRelativeTime,
   getLocale,
@@ -29,6 +30,7 @@ import {
   t,
   tPlural,
   languageName,
+  type LocaleCode,
 } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
 
@@ -70,88 +72,19 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
   if (!isLocaleCode(locale)) notFound();
   const active = getLocale(locale);
 
-  const article = await loadArticle(id);
-  if (!article) notFound();
-
-  const [session, story, topics] = await Promise.all([
+  // Together: none of these waits for another. The rest of the page streams
+  // in below the article, so the reader is reading while it is fetched.
+  const [article, session, topics] = await Promise.all([
+    loadArticle(id),
     getSession(),
-    article.story_cluster_id
-      ? getStory(article.story_cluster_id, active.code)
-      : Promise.resolve(null),
-    getArticleTopicLinks(article.id, active.code),
+    Number.isInteger(Number(id)) ? getArticleTopicLinks(Number(id), active.code) : null,
   ]);
-  const filedUnder = topics.data.map((topic) => ({
+  if (!article) notFound();
+  const filedUnder = (topics?.data ?? []).map((topic) => ({
     ...topic,
     label: curatedTopicLabel(topic.id, topic.label, active.code),
   }));
   const primaryTopic = filedUnder.find((topic) => topic.is_primary) ?? filedUnder[0] ?? null;
-
-  // Checked against the most recent saves only - good enough for the common
-  // case, and consistent with how every other page in this app checks it.
-  const auth = session
-    ? { accessToken: session.accessToken, sessionId: await getBrowsingSessionId() }
-    : null;
-  const saved = auth
-    ? await getSaves(auth).then((page) =>
-        page.data.items.some((item) => item.article.id === article.id),
-      )
-    : false;
-  const followingSource = auth
-    ? await getFollowedSources(auth).then((rows) =>
-        rows.some((row) => row.source_id === article.source_id),
-      )
-    : false;
-
-  const related = story?.data?.articles.filter((item) => item.id !== article.id) ?? [];
-  const relatedLanguages = [
-    ...new Set([
-      ...related.filter((item) => item.language === active.code).map((item) => item.language),
-      ...related.map((item) => item.language),
-    ]),
-  ];
-  const relatedColumns: CoverageColumn[] = relatedLanguages.map((language) => {
-    const known = locales.find((option) => option.code === language);
-    return {
-      language,
-      label: languageName(language, active.code, { capitalize: true }),
-      htmlLang: known?.htmlLang ?? language,
-      articles: related.filter((item) => item.language === language),
-    };
-  });
-
-  // Fifth pass F4: this page is where search and shared links land, and it
-  // used to end at the outbound button. What to read next comes from facts
-  // about this article - its own topic, its own publisher - in the reader's
-  // languages, never repeating the article itself or the story's other
-  // reports already listed above.
-  const shown = new Set([article.id, ...related.map((item) => item.id)]);
-  const reader = await discoverReader(active.code);
-  // The reader's languages, plus the one this article is in - they are
-  // already reading it, so it is a language they asked for.
-  const readNextLanguages = [...new Set([...reader.languages.split(","), article.language])].join(
-    ",",
-  );
-  const [inTopic, fromSource] = await Promise.all([
-    primaryTopic
-      ? getArticles({ languages: readNextLanguages, topic: primaryTopic.id, pageSize: 12 })
-      : Promise.resolve(null),
-    getArticles({ languages: readNextLanguages, source: article.source_id, pageSize: 8 }),
-  ]);
-  const moreInTopic = (inTopic?.data.items ?? [])
-    .filter(
-      (item) =>
-        !shown.has(item.id) &&
-        (article.story_cluster_id === null || item.story_cluster_id !== article.story_cluster_id),
-    )
-    .slice(0, 3);
-  moreInTopic.forEach((item) => shown.add(item.id));
-  const moreFromSource = fromSource.data.items.filter((item) => !shown.has(item.id)).slice(0, 3);
-  // Saving from the cards below needs beta access, as on Discover.
-  const canPersonalise = Boolean(auth) && reader.hasBetaAccess;
-  // Only languages other than the one being read: telling someone the article
-  // in front of them is available in the language it is written in is noise.
-  const otherLanguages =
-    story?.data?.coverage.filter((entry) => entry.language !== article.language) ?? [];
 
   // Same rule as the card: name the language, do not print its code.
   const foreign =
@@ -240,39 +173,147 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
           </a>
         </div>
 
+        {/* Its room is kept, so nothing moves when it arrives. */}
         {session && (
-          <div className="card__actions">
-            <ArticleActions
-              articleId={article.id}
-              locale={active.code}
-              surface="feed"
-              saved={saved}
-              revalidatePath={`/${active.code}/a/${article.id}`}
-            />
-            <FollowSourceButton
-              sourceId={article.source_id}
-              sourceName={article.source_name}
-              locale={active.code}
-              following={followingSource}
-              revalidatePath={`/${active.code}/a/${article.id}`}
-            />
+          <div className="card__actions article-actions">
+            <Suspense fallback={null}>
+              <Actions article={article} locale={active.code} />
+            </Suspense>
           </div>
         )}
       </article>
 
+      {/* One boundary around both: comments that arrived first would be pushed
+          down by the coverage above them. */}
+      <Suspense fallback={<Waiting />}>
+        <Coverage article={article} locale={active.code} />
+        <ArticleComments article={article} locale={active.code} />
+      </Suspense>
+
+      <Suspense fallback={null}>
+        <ReadNext article={article} topic={primaryTopic} locale={active.code} />
+      </Suspense>
+
+      <p className="form-note">
+        <Link href={`/${active.code}`}>{t(active.code, "article.backToFront")}</Link>
+      </p>
+    </>
+  );
+}
+
+function Waiting() {
+  return (
+    <div className="article-waiting" id="comments" aria-hidden="true">
+      <span className="skeleton" />
+      <span className="skeleton" />
+      <span className="skeleton" />
+    </div>
+  );
+}
+
+/** Save, share and follow, with what the reader has already done. */
+async function Actions({ article, locale }: { article: Article; locale: LocaleCode }) {
+  const { auth } = await discoverReader(locale);
+  if (!auth) return null;
+  // Checked against the most recent saves only - good enough for the common
+  // case, and consistent with how every other page in this app checks it.
+  // Not knowing is not a reason to lose the page.
+  const [saved, following] = await Promise.all([
+    getSaves(auth)
+      .then((page) => page.data.items.some((item) => item.article.id === article.id))
+      .catch(() => false),
+    getFollowedSources(auth)
+      .then((rows) => rows.some((row) => row.source_id === article.source_id))
+      .catch(() => false),
+  ]);
+  return (
+    <>
+      <ArticleActions
+        articleId={article.id}
+        locale={locale}
+        surface="feed"
+        saved={saved}
+        revalidatePath={`/${locale}/a/${article.id}`}
+      />
+      <FollowSourceButton
+        sourceId={article.source_id}
+        sourceName={article.source_name}
+        locale={locale}
+        following={following}
+        revalidatePath={`/${locale}/a/${article.id}`}
+      />
+    </>
+  );
+}
+
+/** The story's other reports, when there are any. */
+async function loadRelated(article: Article, locale: LocaleCode) {
+  if (article.story_cluster_id === null) return { story: null, related: [] };
+  const story = (await getStory(article.story_cluster_id, locale)).data;
+  return { story, related: story?.articles.filter((item) => item.id !== article.id) ?? [] };
+}
+
+/** The reader's languages, plus the one this article is in - they are
+ * already reading it, so it is a language they asked for. */
+async function languagesFor(article: Article, locale: LocaleCode): Promise<string> {
+  const { languages } = await discoverReader(locale);
+  return [...new Set([...languages.split(","), article.language])].join(",");
+}
+
+async function ArticleComments({ article, locale }: { article: Article; locale: LocaleCode }) {
+  const [languages, { auth }] = await Promise.all([
+    languagesFor(article, locale),
+    discoverReader(locale),
+  ]);
+  return (
+    <Comments
+      locale={locale}
+      target={{ kind: "article", id: article.id }}
+      postTo={article.id}
+      languages={languages}
+      path={`/${locale}/a/${article.id}`}
+      auth={auth}
+    />
+  );
+}
+
+async function Coverage({ article, locale }: { article: Article; locale: LocaleCode }) {
+  const { story, related } = await loadRelated(article, locale);
+  const relatedLanguages = [
+    ...new Set([
+      ...related.filter((item) => item.language === locale).map((item) => item.language),
+      ...related.map((item) => item.language),
+    ]),
+  ];
+  const relatedColumns: CoverageColumn[] = relatedLanguages.map((language) => {
+    const known = locales.find((option) => option.code === language);
+    return {
+      language,
+      label: languageName(language, locale, { capitalize: true }),
+      htmlLang: known?.htmlLang ?? language,
+      articles: related.filter((item) => item.language === language),
+    };
+  });
+  // Only languages other than the one being read: telling someone the article
+  // in front of them is available in the language it is written in is noise.
+  const otherLanguages =
+    story?.coverage.filter((entry) => entry.language !== article.language) ?? [];
+
+  return (
+    <>
       {otherLanguages.length > 0 && (
         <section className="callout" aria-labelledby="other-languages-heading">
           {/* The moment a reader notices this product does something unusual:
               the same event, being reported right now in a language they may
               not have thought to look in. */}
           <h2 id="other-languages-heading" className="coverage-group__heading">
-            {tPlural(active.code, "article.otherLanguages", otherLanguages.length)}
+            {tPlural(locale, "article.otherLanguages", otherLanguages.length)}
           </h2>
           <CoverageChips
             coverage={otherLanguages}
-            locale={active.code}
+            locale={locale}
             linkTo={(language) =>
-              `/${active.code}/story/${article.story_cluster_id}#coverage-${language}`
+              `/${locale}/story/${article.story_cluster_id}#coverage-${language}`
             }
           />
         </section>
@@ -281,39 +322,72 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
       {related.length > 0 && (
         <section className="read-next" aria-labelledby="related-heading">
           <h2 id="related-heading" className="home-tier">
-            {tPlural(active.code, "article.otherSources", related.length)} ·{" "}
-            <Link href={`/${active.code}/story/${article.story_cluster_id}`}>
-              {t(active.code, "article.seeFullCoverage")}
+            {tPlural(locale, "article.otherSources", related.length)} ·{" "}
+            <Link href={`/${locale}/story/${article.story_cluster_id}`}>
+              {t(locale, "article.seeFullCoverage")}
             </Link>
           </h2>
           {/* The other reports on this story, by language, each naming its
               outlet and opening at the publisher - not cards that each said
               "7 sources" and led back to the story. */}
-          <StoryCoverage locale={active.code} columns={relatedColumns} headingLevel={3} />
+          <StoryCoverage locale={locale} columns={relatedColumns} headingLevel={3} />
         </section>
       )}
+    </>
+  );
+}
 
-      <Comments
-        locale={active.code}
-        target={{ kind: "article", id: article.id }}
-        postTo={article.id}
-        languages={readNextLanguages}
-        path={`/${active.code}/a/${article.id}`}
-        auth={auth}
-      />
+/**
+ * This page is where search and shared links land, and it used to end at the
+ * outbound button (fifth pass F4). What to read next comes from facts about
+ * this article - its own topic, its own publisher - in the reader's
+ * languages, never repeating the article itself or the story's other reports
+ * already listed above.
+ */
+async function ReadNext({
+  article,
+  topic,
+  locale,
+}: {
+  article: Article;
+  topic: { id: string; label: string } | null;
+  locale: LocaleCode;
+}) {
+  const languages = await languagesFor(article, locale);
+  const [reader, { related }, inTopic, fromSource] = await Promise.all([
+    discoverReader(locale),
+    loadRelated(article, locale),
+    topic ? getArticles({ languages, topic: topic.id, pageSize: 12 }) : null,
+    getArticles({ languages, source: article.source_id, pageSize: 8 }),
+  ]);
+  const shown = new Set([article.id, ...related.map((item) => item.id)]);
+  const moreInTopic = (inTopic?.data.items ?? [])
+    .filter(
+      (item) =>
+        !shown.has(item.id) &&
+        (article.story_cluster_id === null || item.story_cluster_id !== article.story_cluster_id),
+    )
+    .slice(0, 3);
+  moreInTopic.forEach((item) => shown.add(item.id));
+  const moreFromSource = fromSource.data.items.filter((item) => !shown.has(item.id)).slice(0, 3);
+  const signedIn = reader.auth !== null;
+  // Saving from these cards needs beta access, as on Discover.
+  const canPersonalise = signedIn && reader.hasBetaAccess;
 
-      {primaryTopic && moreInTopic.length > 0 && (
+  return (
+    <>
+      {topic && moreInTopic.length > 0 && (
         <section className="read-next" aria-labelledby="more-in-topic">
           <h2 id="more-in-topic" className="home-tier">
-            <Link href={viewHref(active.code, { kind: "topic", topicId: primaryTopic.id })}>
-              {t(active.code, "article.moreIn", { topic: primaryTopic.label })}
+            <Link href={viewHref(locale, { kind: "topic", topicId: topic.id })}>
+              {t(locale, "article.moreIn", { topic: topic.label })}
             </Link>
           </h2>
           <StoryGrid
             articles={moreInTopic}
-            locale={active.code}
+            locale={locale}
             surface="topic"
-            signedIn={Boolean(session)}
+            signedIn={signedIn}
             canPersonalise={canPersonalise}
             lead={false}
             features={false}
@@ -324,25 +398,21 @@ export default async function ArticleDetailPage({ params }: { params: Promise<Ro
       {moreFromSource.length > 0 && (
         <section className="read-next" aria-labelledby="more-from-source">
           <h2 id="more-from-source" className="home-tier">
-            <Link href={`/${active.code}/source/${encodeURIComponent(article.source_slug)}`}>
-              {t(active.code, "article.moreFrom", { source: article.source_name })}
+            <Link href={`/${locale}/source/${encodeURIComponent(article.source_slug)}`}>
+              {t(locale, "article.moreFrom", { source: article.source_name })}
             </Link>
           </h2>
           <StoryGrid
             articles={moreFromSource}
-            locale={active.code}
+            locale={locale}
             surface="topic"
-            signedIn={Boolean(session)}
+            signedIn={signedIn}
             canPersonalise={canPersonalise}
             lead={false}
             features={false}
           />
         </section>
       )}
-
-      <p className="form-note">
-        <Link href={`/${active.code}`}>{t(active.code, "article.backToFront")}</Link>
-      </p>
     </>
   );
 }

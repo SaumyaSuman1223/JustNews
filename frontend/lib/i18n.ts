@@ -209,7 +209,6 @@ const en = {
   "story.lastUpdated": "Last updated {time}",
   "story.sources.label": "Sources covering this story",
   "story.perspectives.heading": "What differs between them?",
-  "story.related.heading": "Related stories",
   "story.moreIn": "More in {topic}",
 
   "settings.heading": "Settings",
@@ -810,7 +809,6 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "story.lastUpdated": "Última actualización {time}",
     "story.sources.label": "Fuentes que cubren esta historia",
     "story.perspectives.heading": "¿En qué se diferencian?",
-    "story.related.heading": "Historias relacionadas",
     "story.moreIn": "Más en {topic}",
 
     "settings.heading": "Ajustes",
@@ -1409,7 +1407,6 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
     "story.lastUpdated": "आख़िरी अपडेट {time}",
     "story.sources.label": "इस कहानी को कवर करने वाले स्रोत",
     "story.perspectives.heading": "इनमें क्या फ़र्क़ है?",
-    "story.related.heading": "संबंधित कहानियाँ",
     "story.moreIn": "{topic} में और",
 
     "settings.heading": "सेटिंग्स",
