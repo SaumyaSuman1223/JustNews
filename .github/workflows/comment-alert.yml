@@ -1,0 +1,25 @@
+name: comments are waiting for review
+
+# This workflow fails on purpose. GitHub emails whoever started a run when it
+# fails, so failing is how the site tells its owner that a reader's comment was
+# reported or held, without an email service to pay for or keep a key to.
+#
+# Supabase starts it (infra/supabase/schedule.sql, "comment-alert"), and only
+# when something new is waiting. It has no schedule of its own.
+#
+# The repository is public and so is this log: never print a comment, a name or
+# a count here.
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  open-the-review-page:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Not a fault. A comment was reported or held; open /admin/comments
+        run: |
+          echo "::error::Not a fault. A comment is waiting: open /admin/comments on the site."
+          exit 1

@@ -203,6 +203,68 @@ class TestReporting:
         assert await self._report(client, comment_id, admin) == 204
 
 
+class TestAlert:
+    """The condition Supabase checks before it sends an email. It lives in the
+    timer's SQL, where a renamed column would otherwise silence it unnoticed."""
+
+    async def _alerts(self, session: AsyncSession, at: datetime) -> bool:
+        schedule = Path(__file__).parents[2] / "infra" / "supabase" / "schedule.sql"
+        job = schedule.read_text().split("'comment-alert',")[1].split("$job$")[1]
+        condition = job.split("where exists (", 1)[1].rsplit(")", 1)[0]
+        assert "now()" in condition
+        sql = condition.replace("now()", f"timestamptz '{at.isoformat()}'")
+        connection = await session.connection()
+        found = await connection.exec_driver_sql(f"SELECT EXISTS ({sql})")
+        return bool(found.scalar_one())
+
+    async def _times(self, session: AsyncSession) -> list[str]:
+        """When, in the hour after 12:00, it speaks up. It runs at :02, :12, …"""
+        start = datetime(2026, 12, 20, 12, 2, tzinfo=UTC)
+        runs = [start + timedelta(minutes=10 * n) for n in range(6)]
+        return [f"{run:%H:%M}" for run in runs if await self._alerts(session, run)]
+
+    async def test_says_so_once_when_a_comment_is_held(self, session: AsyncSession) -> None:
+        writer = await _writer(session)
+        # Exactly on the boundary, which belongs to one run and not two.
+        written = datetime(2026, 12, 20, 12, 10, tzinfo=UTC)
+        await _comment(session, writer, status="held", held_for="first", created_at=written)
+        assert await self._times(session) == ["12:22"]
+
+    async def test_says_so_when_an_old_comment_is_reported_until_it_is_reviewed(
+        self, session: AsyncSession
+    ) -> None:
+        old = datetime(2026, 12, 1, tzinfo=UTC)
+        comment_id = await _comment(session, await _writer(session), created_at=old)
+        assert await self._times(session) == []
+        report = CommentReport(
+            comment_id=comment_id,
+            user_id=await _writer(session),
+            reason="abuse",
+            created_at=datetime(2026, 12, 20, 12, 34, 56, tzinfo=UTC),
+        )
+        session.add(report)
+        await session.commit()
+        assert await self._times(session) == ["12:42"]
+        report.reviewed_at = datetime.now(UTC)
+        await session.commit()
+        assert await self._times(session) == []
+
+    async def test_reminds_once_each_morning_while_anything_waits(
+        self, session: AsyncSession
+    ) -> None:
+        old = datetime(2026, 12, 1, tzinfo=UTC)
+        comment_id = await _comment(session, await _writer(session), status="held", created_at=old)
+        day = [
+            datetime(2026, 12, 20, h, m, tzinfo=UTC) for h in range(24) for m in range(2, 60, 10)
+        ]
+        assert [f"{at:%H:%M}" for at in day if await self._alerts(session, at)] == ["03:32"]
+        await session.execute(
+            update(Comment).where(Comment.id == comment_id).values(status="removed")
+        )
+        await session.commit()
+        assert not await self._alerts(session, day[21])
+
+
 class TestReviewQueue:
     async def test_pages_oldest_first_with_what_a_decision_needs(
         self, client: AsyncClient, session: AsyncSession
@@ -229,6 +291,30 @@ class TestReviewQueue:
         )
         assert [item["id"] for item in rest.json()["items"]] == [second]
         assert rest.json()["next_cursor"] is None
+
+    async def test_one_report_is_enough_to_be_listed_while_it_still_shows(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _switch(session, comments=True)
+        writer = await _writer(session)
+        await _comment(session, writer, "Nobody minds this one")
+        comment_id = await _comment(session, writer)
+        admin = await make_beta_headers(session, role="admin")
+        await client.post(
+            f"/v1/comments/{comment_id}/report", json={"reason": "private"}, headers=_reader()
+        )
+
+        [item] = (await client.get("/v1/admin/comments", headers=admin)).json()["items"]
+        assert (item["id"], item["status"], item["held_for"]) == (comment_id, "visible", None)
+        assert item["report_reasons"] == ["private"]
+
+        await client.post(
+            f"/v1/admin/comments/{comment_id}/decision",
+            json={"decision": "approve"},
+            headers=admin,
+        )
+        assert (await client.get("/v1/admin/comments", headers=admin)).json()["items"] == []
+        assert await _status(session, comment_id) == ("visible", None)
 
     async def test_readers_are_refused(self, client: AsyncClient, session: AsyncSession) -> None:
         comment_id = await _comment(session, await _writer(session), status="held")
