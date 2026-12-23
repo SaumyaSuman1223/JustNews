@@ -69,6 +69,21 @@ export function IssuePaper({
   // ordering), the rest into the lower row as text.
   const rail = secondaries.slice(0, 3);
   const lower = secondaries.slice(3, 6);
+  // Pictures lead the stories rather than repeating down them: one in the
+  // front page's rail, and a section page's top row, whose stories with a
+  // picture therefore come first.
+  const columns = isFront
+    ? rail
+    : [
+        ...secondaries.filter((slot) => slot.article.image_url),
+        ...secondaries.filter((slot) => !slot.article.image_url),
+      ];
+  const pictured = new Set(
+    columns
+      .filter((slot) => slot.article.image_url)
+      .slice(0, isFront ? 1 : 3)
+      .map((slot) => slot.position),
+  );
   // Fourth-pass §10: the masthead's "News · Ideas · People · Perspectives"
   // named nothing about this issue and read as site navigation. Its
   // replacement is the section pages this specific issue actually carries -
@@ -199,10 +214,8 @@ export function IssuePaper({
         // The front page (audit §8): a left rail carrying the standing quote
         // and IN FOCUS; the dominant lead; an editorial right rail of
         // secondary stories; and, under all three, a lower row of further
-        // major stories followed by TODAY'S HIGHLIGHTS. The whole page is
-        // scaled to fit the screen rather than cut at its edge (IssueReader),
-        // so what keeps it one page is restraint, not a clip: the lower band
-        // is the plainest thing on it - no images, two lines at most.
+        // major stories. In a window the whole page is sized to fill it
+        // (lib/fitSheet.ts), so nothing here is cut to length.
         //
         // A section page is a simpler thing and says so: one lead and its
         // columns, no rails to fill and nothing to pad them with.
@@ -296,17 +309,15 @@ export function IssuePaper({
             </section>
           )}
 
-          {(isFront ? rail : secondaries).length > 0 && (
+          {columns.length > 0 && (
             <section className="paper__highlights">
               {isFront && <h2 className="paper__label">{t(locale, "aquila.moreNews")}</h2>}
-              <div className="paper__columns">
-                {(isFront ? rail : secondaries).map((slot) => (
+              <div className="paper__columns" data-stories={columns.length}>
+                {columns.map((slot) => (
                   <div className="paper__column" key={slot.position}>
-                    {/* A second and third picture on the page, which is what
-                        the composer's image-aware selection is for. Not
-                        priority: the lead is the LCP candidate, and marking
-                        four images priority marks none of them. */}
-                    {slot.article.image_url && (
+                    {/* Not priority: the lead is the LCP candidate, and marking
+                        several images priority marks none of them. */}
+                    {slot.article.image_url && pictured.has(slot.position) && (
                       <HalftoneImage
                         className="paper__column-image"
                         src={slot.article.image_url}
@@ -316,17 +327,19 @@ export function IssuePaper({
                         scale="sm"
                       />
                     )}
-                    <h3 className="paper__column-headline">
-                      <SlotLink slot={slot} locale={locale} />
-                    </h3>
-                    {/* On the front page these are highlights - picture,
+                    <div className="paper__column-text">
+                      <h3 className="paper__column-headline">
+                        <SlotLink slot={slot} locale={locale} />
+                      </h3>
+                      {/* On the front page these are highlights - picture,
                         headline, outlet. The deck belongs to a section page,
                         where a column is the whole story rather than a
                         pointer to it, and where the page has the room. */}
-                    {!isFront && slot.article.snippet && (
-                      <p className="paper__column-deck">{slot.article.snippet}</p>
-                    )}
-                    <p className="paper__byline">{slot.article.source_name}</p>
+                      {!isFront && slot.article.snippet && (
+                        <p className="paper__column-deck">{slot.article.snippet}</p>
+                      )}
+                      <p className="paper__byline">{slot.article.source_name}</p>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -334,13 +347,8 @@ export function IssuePaper({
           )}
 
           {isFront && lower.length > 0 && (
-            // §8's lower row of further major stories. Headline and a page
-            // reference only, no byline, no image, one line clamped: the
-            // budget for this row is whatever the lead - the page's real
-            // dominant story, and correctly the tallest thing on it - leaves
-            // over, and at 1440x900 that measured to roughly 50px. A row this
-            // constrained earns its place by staying exactly as plain as the
-            // remaining space demands, rather than by being cut altogether.
+            // §8's lower row of further major stories: headline and a page
+            // reference only, so the row stays the plainest thing here.
             <section className="paper__lower">
               <div className="paper__lower-stories">
                 {lower.map((slot) => (
