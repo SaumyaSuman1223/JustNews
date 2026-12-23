@@ -24,6 +24,7 @@ import { cache } from "react";
 import { createApiClient } from "@justnews/api-client";
 import type { components } from "@justnews/api-client";
 
+import type { RemovalReason } from "@/lib/comments";
 import { hasAnalyticsConsent } from "@/lib/consent";
 
 const API_URL = process.env.API_URL ?? "http://127.0.0.1:8000";
@@ -1082,10 +1083,11 @@ export async function decideComment(
   auth: AuthContext,
   commentId: number,
   decision: CommentDecision,
+  reason: RemovalReason | null,
 ): Promise<boolean> {
   const { error } = await authedClient(auth).POST("/v1/admin/comments/{comment_id}/decision", {
     params: { path: { comment_id: commentId } },
-    body: { decision },
+    body: { decision, reason },
     signal: AbortSignal.timeout(TIMEOUT_MS),
   });
   return !error;

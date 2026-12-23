@@ -180,6 +180,17 @@ class TestReporting:
         )
         assert bad.status_code == 422
 
+    @pytest.mark.parametrize("reason", service.REPORT_REASONS)
+    async def test_every_reason_is_accepted(
+        self, client: AsyncClient, session: AsyncSession, reason: str
+    ) -> None:
+        await _switch(session, comments=True)
+        comment_id = await _comment(session, await _writer(session))
+        response = await client.post(
+            f"/v1/comments/{comment_id}/report", json={"reason": reason}, headers=_reader()
+        )
+        assert response.status_code == 204
+
     async def test_switched_off_only_admins_know_it_exists(
         self, client: AsyncClient, session: AsyncSession
     ) -> None:
@@ -267,7 +278,9 @@ class TestReviewQueue:
         comment_id = await _comment(session, writer, "My words", status="held", held_for="first")
         admin = await make_beta_headers(session, role="admin")
         await client.post(
-            f"/v1/admin/comments/{comment_id}/decision", json={"decision": "block"}, headers=admin
+            f"/v1/admin/comments/{comment_id}/decision",
+            json={"decision": "block", "reason": "abuse"},
+            headers=admin,
         )
         assert await _status(session, comment_id) == ("removed", None)
         with pytest.raises(AuthorizationError):
@@ -283,6 +296,50 @@ class TestReviewQueue:
         log = (await session.scalars(select(AdminAuditLog).order_by(AdminAuditLog.id))).all()
         assert [row.action for row in log] == ["comment.block", "comment_author.unblock"]
         assert "My words" not in str([row.details for row in log])
+
+    async def test_a_removal_needs_a_reason_and_only_its_writer_is_told(
+        self, client: AsyncClient, session: AsyncSession
+    ) -> None:
+        await _switch(session, comments=True)
+        writer = await _writer(session)
+        comment_id = await _comment(session, writer)
+        article_id = await session.scalar(
+            select(Comment.article_id).where(Comment.id == comment_id)
+        )
+        admin = await make_beta_headers(session, role="admin")
+        own = {"authorization": f"Bearer {make_access_token(user_id=str(writer))}"}
+
+        async def decide(**body: str) -> int:
+            response = await client.post(
+                f"/v1/admin/comments/{comment_id}/decision", json=body, headers=admin
+            )
+            return response.status_code
+
+        async def told() -> tuple[str, str | None]:
+            mine = await client.get(f"/v1/articles/{article_id}/comments/mine", headers=own)
+            [comment] = mine.json()["comments"]
+            return comment["status"], comment["removed_for"]
+
+        assert await decide(decision="remove") == 422
+        assert await decide(decision="block") == 422
+        assert await decide(decision="remove", reason="other") == 422
+        assert await told() == ("visible", None)
+        assert await decide(decision="remove", reason="private") == 200
+        assert await told() == ("removed", "private")
+        shared = await client.get(f"/v1/articles/{article_id}/comments", params={"languages": "en"})
+        assert "private" not in shared.text
+        export = await client.get("/v1/me/export", headers=own)
+        assert export.json()["comments"][0]["removed_for"] == "private"
+
+        # Brought back, it is an ordinary comment again; and a removed one can
+        # still be deleted by its writer.
+        assert await decide(decision="approve", reason="private") == 200
+        assert await told() == ("visible", None)
+        assert await decide(decision="remove", reason="illegal") == 200
+        gone = await client.delete(f"/v1/comments/{comment_id}", headers=own)
+        assert gone.status_code == 204
+        await session.rollback()
+        assert await _status(session, comment_id) == ("deleted", None)
 
     async def test_a_deleted_comment_cannot_be_brought_back(
         self, client: AsyncClient, session: AsyncSession
@@ -563,7 +620,11 @@ class TestAccessRules:
         )
         assert comment_id in [item.id for item in page.items]
         await comment_moderation.decide(
-            restricted, admin_user_id=admin, comment_id=comment_id, decision="block"
+            restricted,
+            admin_user_id=admin,
+            comment_id=comment_id,
+            decision="block",
+            reason="spam",
         )
         await restricted.commit()
         blocked = await comment_moderation.list_blocked(restricted)

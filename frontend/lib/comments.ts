@@ -7,7 +7,10 @@ export type CommentPage = components["schemas"]["CommentPageOut"];
 export type ReportReason = components["schemas"]["CommentReportIn"]["reason"];
 export type CommentSort = "top" | "newest";
 
-export const REPORT_REASONS: ReportReason[] = ["spam", "abuse", "hate", "false", "other"];
+/** What the rules page says is removed. A removal always names one. */
+export const REMOVAL_REASONS = ["spam", "abuse", "hate", "false", "private", "illegal"] as const;
+export type RemovalReason = (typeof REMOVAL_REASONS)[number];
+export const REPORT_REASONS: ReportReason[] = [...REMOVAL_REASONS, "other"];
 export const MAX_COMMENT_LENGTH = 2000;
 
 export interface CommentTarget {

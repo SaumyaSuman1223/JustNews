@@ -47,7 +47,9 @@ MAX_BODY_LENGTH = 2000
 EDIT_WINDOW = timedelta(minutes=15)
 _BLANK_LINES = re.compile(r"\n[ \t]*(?:\n[ \t]*)+")
 
-REPORT_REASONS = ("spam", "abuse", "hate", "false", "other")
+#: What the rules page says is removed, so a removal always names a rule.
+REMOVAL_REASONS = ("spam", "abuse", "hate", "false", "private", "illegal")
+REPORT_REASONS = (*REMOVAL_REASONS, "other")
 #: This many readers reporting a comment hides it until an admin decides.
 REPORTS_TO_HOLD = 3
 
@@ -302,7 +304,8 @@ async def delete(session: AsyncSession, *, user_id: UUID, comment_id: int) -> No
     """Always allowed, blocked or switched off: the text is the writer's. The
     row stays, empty, so the replies under it still make sense."""
     comment = await _lock_own(session, user_id, comment_id)
-    comment.status, comment.held_for, comment.body = "deleted", None, ""
+    comment.status, comment.body = "deleted", ""
+    comment.held_for = comment.removed_for = None
     await session.flush()
 
 

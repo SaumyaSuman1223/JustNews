@@ -19,6 +19,8 @@ Comments on articles, with one level of replies, as set out in
   limits come first.
 - **Behind two switches:** one shows comments, one accepts new ones. Until the
   first is on, only admins see them.
+- **A removal names the rule it broke**, one of those on the rules page, and its
+  writer is told which and how to object.
 - **A chosen display name, never the email or the account's name.** Names are
   unique ignoring case and punctuation, and names that sound like the site are
   refused.

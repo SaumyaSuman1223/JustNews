@@ -695,6 +695,25 @@
             ],
             "title": "Decision",
             "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "enum": [
+                  "spam",
+                  "abuse",
+                  "hate",
+                  "false",
+                  "private",
+                  "illegal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
           }
         },
         "required": [
@@ -925,6 +944,8 @@
               "abuse",
               "hate",
               "false",
+              "private",
+              "illegal",
               "other"
             ],
             "title": "Reason",
@@ -2459,6 +2480,25 @@
             "title": "Like Count",
             "type": "integer"
           },
+          "removed_for": {
+            "anyOf": [
+              {
+                "enum": [
+                  "spam",
+                  "abuse",
+                  "hate",
+                  "false",
+                  "private",
+                  "illegal"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Removed For"
+          },
           "reply_count": {
             "title": "Reply Count",
             "type": "integer"
@@ -2509,6 +2549,7 @@
           "like_count",
           "reply_count",
           "status",
+          "removed_for",
           "editable_until"
         ],
         "title": "OwnCommentOut",

@@ -843,6 +843,8 @@ class Comment(Base):
     status: Mapped[str] = mapped_column(String(10), nullable=False)
     #: Why it waits for review, when ``status`` is ``held``.
     held_for: Mapped[str | None] = mapped_column(String(20))
+    #: The rule it broke, when ``status`` is ``removed``. Told to its writer.
+    removed_for: Mapped[str | None] = mapped_column(String(10))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=_utcnow()
     )
@@ -854,6 +856,11 @@ class Comment(Base):
         ),
         CheckConstraint("char_length(body) <= 2000", name="ck_comments_body_length"),
         CheckConstraint("(status = 'deleted') = (body = '')", name="ck_comments_deleted_empty"),
+        CheckConstraint(
+            "removed_for IS NULL OR (status = 'removed' AND removed_for IN "
+            "('spam', 'abuse', 'hate', 'false', 'private', 'illegal'))",
+            name="ck_comments_removed_for",
+        ),
         Index("ix_comments_article", "article_id", id.desc()),
         Index("ix_comments_thread", "thread_id", "id"),
         Index("ix_comments_author", "author_id", created_at.desc()),
@@ -896,7 +903,7 @@ class CommentReport(Base):
 
     __table_args__ = (
         CheckConstraint(
-            "reason in ('spam', 'abuse', 'hate', 'false', 'other')",
+            "reason in ('spam', 'abuse', 'hate', 'false', 'private', 'illegal', 'other')",
             name="ck_comment_reports_reason",
         ),
         UniqueConstraint("comment_id", "user_id", name="uq_comment_reports_comment_user"),

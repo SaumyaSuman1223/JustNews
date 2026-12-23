@@ -291,7 +291,21 @@ export function CommentItem({
             )}
             {own && own.status !== "visible" && (
               <p className="comment__status">
-                {t(locale, own.status === "held" ? "comments.held" : "comments.removed")}
+                {own.status === "held"
+                  ? t(locale, "comments.held")
+                  : own.removed_for
+                    ? t(locale, "comments.removedFor", {
+                        reason: t(locale, `comments.reason.${own.removed_for}`),
+                      })
+                    : t(locale, "comments.removed")}
+                {own.status === "removed" && (
+                  <>
+                    {" "}
+                    <Link href={`/${locale}/comment-rules#appeal`} target="_blank">
+                      {t(locale, "comments.removedObject")}
+                    </Link>
+                  </>
+                )}
               </p>
             )}
 

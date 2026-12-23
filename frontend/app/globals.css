@@ -807,6 +807,10 @@ a.card__source:focus-visible {
   margin: var(--space-1) 0 0;
 }
 
+.comment__status a {
+  text-decoration: underline;
+}
+
 .comment__body {
   font-size: var(--type-body-m);
   line-height: 1.5;
