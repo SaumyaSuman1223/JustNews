@@ -14,7 +14,7 @@ The runner itself is fine. Only its clock is unreliable.
 
 ## Decision
 
-Two `pg_cron` jobs in Supabase (`infra/supabase/schedule.sql`):
+The `pg_cron` jobs in Supabase (`infra/supabase/schedule.sql`):
 
 - **Every 30 minutes, start `ingest.yml`** through GitHub's API. The workflow is
   unchanged, including its concurrency group, so two runs never overlap.
