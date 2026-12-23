@@ -70,10 +70,9 @@ export function CommentForm({
     const box = field.current;
     if (!box) return;
     box.style.blockSize = "auto";
-    // The text's height leaves out the border; without it the box is a pixel
-    // short and shows a scrollbar.
-    const border = box.offsetHeight - box.clientHeight;
-    box.style.blockSize = `${box.scrollHeight + border}px`;
+    // scrollHeight leaves out the 1px border and is rounded to a whole pixel, so
+    // on a scaled screen the box can be up to 1.5px short and show a scrollbar.
+    box.style.blockSize = `${box.scrollHeight + 2}px`;
   }, [body, open]);
 
   function close() {
