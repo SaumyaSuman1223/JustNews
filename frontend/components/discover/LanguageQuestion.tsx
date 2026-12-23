@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 
 import { languageName, locales, t, type LocaleCode } from "@/lib/i18n";
@@ -18,9 +17,8 @@ export function LanguageQuestion({
   locale: LocaleCode;
   suggested: LocaleCode[];
 }) {
-  const router = useRouter();
   const [choice, setChoice] = useState<LocaleCode[]>(suggested);
-  const [state, setState] = useState<"idle" | "saving" | "failed" | "done">("idle");
+  const [state, setState] = useState<"idle" | "saving" | "failed">("idle");
 
   async function save(languages: LocaleCode[]) {
     setState("saving");
@@ -33,11 +31,9 @@ export function LanguageQuestion({
       setState("failed");
       return;
     }
-    setState("done");
-    // Where the answer can be changed, and somewhere for focus to go now
-    // that the question is leaving the page.
-    document.querySelector<HTMLElement>(".read-in__trigger")?.focus({ preventScroll: true });
-    router.refresh();
+    // A page load, not router.refresh(): everything here is in the languages
+    // just chosen, and a refresh sometimes left the old page on screen.
+    window.location.reload();
   }
 
   function toggle(code: LocaleCode) {
@@ -46,7 +42,6 @@ export function LanguageQuestion({
     );
   }
 
-  if (state === "done") return null;
   return (
     <section className="ask" aria-labelledby="ask-title">
       <div className="ask__text">
