@@ -14,10 +14,13 @@ The runner itself is fine. Only its clock is unreliable.
 
 ## Decision
 
-Two `pg_cron` jobs in Supabase (`infra/supabase/schedule.sql`):
+The `pg_cron` jobs in Supabase (`infra/supabase/schedule.sql`):
 
 - **Every 30 minutes, start `ingest.yml`** through GitHub's API. The workflow is
   unchanged, including its concurrency group, so two runs never overlap.
+- **At 06:07, 14:07 and 22:07 UTC, start `aquila.yml`** (added 23 December
+  2026, when GitHub ran the 22:00 edition at 02:03). GitHub's own schedule stays
+  as a second chance: an edition that is already out is left alone.
 - **Every 10 minutes, request the API's `/health`**, so Render does not stop it.
 
 GitHub's own schedules stay as a second, independent trigger: if Supabase is

@@ -40,7 +40,8 @@ Two things worth knowing before trusting it:
   a missing setting no longer reads like an outage.
 
 ### The schedule
-Supabase starts ingestion every 30 minutes and keeps the API awake (ADR 0020).
+Supabase starts ingestion every 30 minutes and Aquila at each edition's hour, and
+keeps the API awake (ADR 0020).
 To set it up, or to replace an expired token:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens. Repository
