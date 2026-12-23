@@ -47,6 +47,8 @@ export function NavigationProgress() {
       if (!anchor || !(anchor instanceof HTMLAnchorElement)) return;
       if (anchor.target && anchor.target !== "_self") return;
       if (anchor.hasAttribute("download")) return;
+      // Opens over this page, so no arrival would ever end the bar.
+      if (anchor.getAttribute("aria-haspopup") === "dialog") return;
 
       const href = anchor.getAttribute("href");
       if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {

@@ -67,9 +67,13 @@ export function CommentForm({
   }, [startOpen]);
 
   useLayoutEffect(() => {
-    if (!field.current) return;
-    field.current.style.blockSize = "auto";
-    field.current.style.blockSize = `${field.current.scrollHeight}px`;
+    const box = field.current;
+    if (!box) return;
+    box.style.blockSize = "auto";
+    // The text's height leaves out the border; without it the box is a pixel
+    // short and shows a scrollbar.
+    const border = box.offsetHeight - box.clientHeight;
+    box.style.blockSize = `${box.scrollHeight + border}px`;
   }, [body, open]);
 
   function close() {
