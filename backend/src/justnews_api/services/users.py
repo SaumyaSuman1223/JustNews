@@ -136,6 +136,7 @@ async def export_user_data(session: AsyncSession, user_id: UUID) -> UserDataExpo
                 "language": row.language,
                 "status": row.status,
                 "held_for": row.held_for,
+                "removed_for": row.removed_for,
                 "created_at": _iso(row.created_at),
                 "edited_at": _iso(row.edited_at) if row.edited_at else None,
             }

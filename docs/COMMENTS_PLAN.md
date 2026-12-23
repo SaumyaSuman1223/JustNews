@@ -84,8 +84,8 @@ first among equals. It is a stated rule, not a model.
   one of the writer's has been approved, anything with a link, the same
   text twice, and words on a list kept for each language.
 - **Three reports** from different readers hide a comment until it is reviewed.
-- **An admin queue:** approve, remove, or block the writer. Every decision is
-  logged.
+- **An admin queue:** approve, remove, or block the writer. A removal needs a
+  reason, which the writer is told. Every decision is logged.
 - **An off switch** through the existing feature flags: hide comments
   everywhere, or stop new ones, without a deploy.
 

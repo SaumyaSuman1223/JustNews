@@ -537,6 +537,8 @@ class HeldCommentPageOut(BaseModel):
 
 class CommentDecisionIn(BaseModel):
     decision: Literal["approve", "remove", "block"]
+    #: Needed to remove or block, and told to the writer.
+    reason: Literal["spam", "abuse", "hate", "false", "private", "illegal"] | None = None
 
 
 class CommentDecisionOut(BaseModel):
@@ -574,7 +576,11 @@ async def decide_comment(
     session: AsyncSession = Depends(get_admin_session),
 ) -> CommentDecisionOut:
     status = await comment_moderation.decide(
-        session, admin_user_id=principal.user_id, comment_id=comment_id, decision=body.decision
+        session,
+        admin_user_id=principal.user_id,
+        comment_id=comment_id,
+        decision=body.decision,
+        reason=body.reason,
     )
     return CommentDecisionOut(id=comment_id, status=status)
 

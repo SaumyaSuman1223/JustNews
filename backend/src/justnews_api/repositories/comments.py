@@ -259,7 +259,7 @@ async def erase_comments(session: AsyncSession, author_id: UUID) -> None:
     await session.execute(
         update(Comment)
         .where(Comment.author_id == author_id, Comment.status != "deleted")
-        .values(status="deleted", held_for=None, body="")
+        .values(status="deleted", held_for=None, removed_for=None, body="")
         .execution_options(synchronize_session=False)
     )
 
@@ -354,6 +354,7 @@ class CommentRow:
     body: str
     language: str
     status: str
+    removed_for: str | None
     created_at: datetime
     edited_at: datetime | None
     like_count: int
@@ -416,6 +417,7 @@ async def _rows(
             body=comment.body,
             language=comment.language,
             status=comment.status,
+            removed_for=comment.removed_for,
             created_at=comment.created_at,
             edited_at=comment.edited_at,
             like_count=likes,

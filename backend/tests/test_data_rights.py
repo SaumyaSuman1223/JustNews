@@ -102,7 +102,7 @@ class TestComments:
         under = {"thread_id": ids["thread"], "reply_to_id": ids["thread"]}
         ids["answer"] = await write(bea, "Bea's answer", **under)
         ids["held"] = await write(ana, "Ana's held one", status="held", held_for="link")
-        ids["removed"] = await write(ana, "Ana's removed one", status="removed")
+        ids["removed"] = await write(ana, "Ana's removed one", status="removed", removed_for="hate")
         session.add(CommentLike(comment_id=ids["answer"], user_id=ana))
         session.add(CommentReport(comment_id=ids["answer"], user_id=ana, reason="spam"))
         await session.commit()

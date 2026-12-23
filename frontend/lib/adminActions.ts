@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 
 import * as api from "@/lib/api";
 import { getBrowsingSessionId } from "@/lib/browsingSession";
+import { REMOVAL_REASONS } from "@/lib/comments";
 import { getSession } from "@/lib/session";
 
 async function adminAuthOrNull() {
@@ -34,10 +35,12 @@ export async function restoreArticleAction(articleId: number): Promise<void> {
 export async function decideCommentAction(
   commentId: number,
   decision: api.CommentDecision,
+  formData: FormData,
 ): Promise<void> {
   const auth = await adminAuthOrNull();
   if (!auth) return;
-  await api.decideComment(auth, commentId, decision);
+  const reason = REMOVAL_REASONS.find((known) => known === formData.get("reason")) ?? null;
+  await api.decideComment(auth, commentId, decision, reason);
   revalidatePath("/admin/comments");
 }
 

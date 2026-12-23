@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from justnews_api.repositories import admin as admin_repo
 from justnews_api.repositories import comments as repo
+from justnews_api.services.comments import REMOVAL_REASONS
 from justnews_api.services.cursor import decode_cursor, encode_cursor
 from justnews_core.errors import ConflictError, NotFoundError, ValidationError
 from justnews_core.models import CommentAuthor
@@ -44,12 +45,22 @@ async def list_queue(
 
 
 async def decide(
-    session: AsyncSession, *, admin_user_id: UUID, comment_id: int, decision: str
+    session: AsyncSession,
+    *,
+    admin_user_id: UUID,
+    comment_id: int,
+    decision: str,
+    reason: str | None = None,
 ) -> str:
     """Approve, remove, or remove and block the writer. Works on any comment,
-    held or not, so a decision can be reversed. Returns the new status."""
+    held or not, so a decision can be reversed. A removal needs a reason, which
+    its writer is told. Returns the new status."""
     if decision not in DECISIONS:
         raise ValidationError(f"decision must be one of {DECISIONS}.")
+    if decision == "approve":
+        reason = None
+    elif reason not in REMOVAL_REASONS:
+        raise ValidationError(f"A removal needs a reason: one of {REMOVAL_REASONS}.")
     comment = await repo.lock_comment(session, comment_id)
     if comment is None:
         raise NotFoundError(f"No comment with id {comment_id}.")
@@ -58,6 +69,7 @@ async def decide(
     held_for = comment.held_for
     comment.status = "visible" if decision == "approve" else "removed"
     comment.held_for = None
+    comment.removed_for = reason
     await session.flush()
     await repo.close_reports(session, comment_id)
     if decision == "block" and comment.author_id is not None:
@@ -70,6 +82,7 @@ async def decide(
         target_id=str(comment_id),
         details={
             "held_for": held_for,
+            "removed_for": reason,
             "author_id": str(comment.author_id) if comment.author_id else None,
         },
     )

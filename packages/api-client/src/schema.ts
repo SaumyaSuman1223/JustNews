@@ -1910,6 +1910,8 @@ export interface components {
              * @enum {string}
              */
             decision: "approve" | "remove" | "block";
+            /** Reason */
+            reason?: ("spam" | "abuse" | "hate" | "false" | "private" | "illegal") | null;
         };
         /** CommentDecisionOut */
         CommentDecisionOut: {
@@ -1984,7 +1986,7 @@ export interface components {
              * Reason
              * @enum {string}
              */
-            reason: "spam" | "abuse" | "hate" | "false" | "other";
+            reason: "spam" | "abuse" | "hate" | "false" | "private" | "illegal" | "other";
         };
         /** CompanyOut */
         CompanyOut: {
@@ -2602,6 +2604,8 @@ export interface components {
             language: string;
             /** Like Count */
             like_count: number;
+            /** Removed For */
+            removed_for: ("spam" | "abuse" | "hate" | "false" | "private" | "illegal") | null;
             /** Reply Count */
             reply_count: number;
             /** Reply To Name */

@@ -53,7 +53,7 @@ async def set_comment_name(
 
 
 class CommentReportIn(BaseModel):
-    reason: Literal["spam", "abuse", "hate", "false", "other"]
+    reason: Literal["spam", "abuse", "hate", "false", "private", "illegal", "other"]
 
 
 # Cache policy: a write, never stored. Says nothing about how many others have
@@ -108,6 +108,8 @@ class OwnCommentOut(CommentOut):
     """The writer's own view: `held` and `removed` are told to nobody else."""
 
     status: Literal["visible", "held", "removed"]
+    #: The rule it broke. Null too when it was removed before reasons were kept.
+    removed_for: Literal["spam", "abuse", "hate", "false", "private", "illegal"] | None
     editable_until: datetime
 
 
@@ -161,6 +163,7 @@ def _own_out(row: CommentRow) -> OwnCommentOut:
         {
             **CommentOut.fields(row),
             "status": row.status,
+            "removed_for": row.removed_for,
             "editable_until": row.created_at + service.EDIT_WINDOW,
         }
     )

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { REMOVAL_REASONS } from "@/lib/comments";
 import { getLocale, isLocaleCode, t } from "@/lib/i18n";
 
 export async function generateMetadata({
@@ -12,9 +13,6 @@ export async function generateMetadata({
   const { locale } = await params;
   return { title: t(isLocaleCode(locale) ? locale : "en", "rules.heading") };
 }
-
-/** The first four are the reasons a reader can give in a report. */
-const REMOVED = ["spam", "abuse", "hate", "false", "private", "illegal"] as const;
 
 /**
  * What comments may say and what happens to one that breaks the rules (ADR
@@ -44,13 +42,13 @@ export default async function CommentRulesPage({
       <section className="how__section">
         <h2>{t(code, "rules.removed.title")}</h2>
         <ul>
-          {REMOVED.map((reason) => (
+          {REMOVAL_REASONS.map((reason) => (
             <li key={reason}>{t(code, `rules.removed.${reason}`)}</li>
           ))}
         </ul>
       </section>
       {(["review", "appeal", "yours"] as const).map((section) => (
-        <section key={section} className="how__section">
+        <section key={section} id={section} className="how__section">
           <h2>{t(code, `rules.${section}.title`)}</h2>
           <p>{t(code, `rules.${section}.body`)}</p>
         </section>

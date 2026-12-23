@@ -3,6 +3,8 @@ import Link from "next/link";
 import { decideCommentAction, unblockAuthorAction } from "@/lib/adminActions";
 import { requireAdmin } from "@/lib/adminGuard";
 import { getBlockedAuthors, getHeldComments } from "@/lib/api";
+import { REMOVAL_REASONS } from "@/lib/comments";
+import { t } from "@/lib/i18n";
 
 export const metadata = { title: "Comments · Admin" };
 
@@ -38,8 +40,8 @@ export default async function AdminCommentsPage({
         Comments waiting for review
       </h1>
       <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-        Oldest first. Only the writer and admins can see these. Removing and blocking also stops the
-        writer from commenting again.
+        Oldest first. Only the writer and admins can see these. The writer is told the reason for a
+        removal. Removing and blocking also stops them from commenting again.
       </p>
 
       {page === null ? (
@@ -99,18 +101,38 @@ export default async function AdminCommentsPage({
                     Approve
                   </button>
                 </form>
-                <form action={decideCommentAction.bind(null, item.id, "remove")}>
+                <form
+                  action={decideCommentAction.bind(null, item.id, "remove")}
+                  style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}
+                >
+                  <select
+                    name="reason"
+                    required
+                    defaultValue=""
+                    aria-label="Reason, shown to the writer"
+                  >
+                    <option value="" disabled>
+                      Reason to remove
+                    </option>
+                    {REMOVAL_REASONS.map((reason) => (
+                      <option key={reason} value={reason}>
+                        {t("en", `comments.reason.${reason}`)}
+                      </option>
+                    ))}
+                  </select>
                   <button type="submit" className="button button--secondary">
                     Remove
                   </button>
-                </form>
-                {item.author_id && (
-                  <form action={decideCommentAction.bind(null, item.id, "block")}>
-                    <button type="submit" className="button button--secondary">
+                  {item.author_id && (
+                    <button
+                      type="submit"
+                      className="button button--secondary"
+                      formAction={decideCommentAction.bind(null, item.id, "block")}
+                    >
                       Remove and block
                     </button>
-                  </form>
-                )}
+                  )}
+                </form>
               </div>
             </li>
           ))}
