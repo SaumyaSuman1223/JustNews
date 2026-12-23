@@ -18,6 +18,9 @@ from justnews_core.models import Article, ArticleTopic, FeatureFlag, Impression,
 from justnews_ingestion.aquila import compose_issue
 
 POLITICS = "medtop:11000000"
+# After every slot's hour, so editions composed together share a day whenever
+# the tests happen to run.
+LATE_TODAY = datetime.now(UTC).replace(hour=23, minute=30)
 CONSENT = {"x-analytics-consent": "granted", "x-session-id": "sess-aquila"}
 
 
@@ -33,7 +36,7 @@ async def _published_issue(session: AsyncSession, *, locale: str = "en") -> int:
             session.add(ArticleTopic(article_id=article.id, topic_id=topic.id, is_primary=True))
     await session.commit()
 
-    result = await compose_issue(session, locale=locale, edition_slot="morning")
+    result = await compose_issue(session, locale=locale, edition_slot="morning", now=LATE_TODAY)
     await session.commit()
     assert result.issue_id is not None
     return result.issue_id
@@ -251,7 +254,7 @@ class TestEditions:
         self, client: AsyncClient, session: AsyncSession
     ) -> None:
         await _published_issue(session)
-        second = await compose_issue(session, locale="en", edition_slot="midday")
+        second = await compose_issue(session, locale="en", edition_slot="midday", now=LATE_TODAY)
         await session.commit()
         assert second.issue_id is not None
 

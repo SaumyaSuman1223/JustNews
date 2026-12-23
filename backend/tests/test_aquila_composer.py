@@ -31,6 +31,7 @@ from justnews_ingestion.aquila import (
     MIN_ARTICLES_FOR_ISSUE,
     compose_issue,
     current_slot,
+    edition_date,
     edition_published_at,
     repair_edition_times,
 )
@@ -294,9 +295,11 @@ class TestComposeIssue:
 
     async def test_section_pages_carry_their_topic(self, session: AsyncSession) -> None:
         topic = await make_topic(session, topic_id=POLITICS, slug="politics")
-        source = await make_source(session, slug="politics-source")
-        for i in range(8):
-            article = await make_article(session, source, title=f"Politics {i}", minutes_ago=i)
+        sources = [await make_source(session, slug=f"politics-source-{i}") for i in range(6)]
+        for i in range(24):
+            article = await make_article(
+                session, sources[i % 6], title=f"Politics {i}", minutes_ago=i
+            )
             session.add(ArticleTopic(article_id=article.id, topic_id=topic.id, is_primary=True))
         await _corpus(session, count=12, sources=3)
         await session.commit()
@@ -311,6 +314,39 @@ class TestComposeIssue:
         )
         assert section is not None, "a topic with plenty of coverage should get its own page"
         assert section.page_no > 1
+
+    async def test_a_section_with_nothing_left_to_print_gets_no_page(
+        self, session: AsyncSession
+    ) -> None:
+        """Unused articles are not printable ones: these all tell the front's lead."""
+        topic = await make_topic(session, topic_id=POLITICS, slug="politics")
+        now = datetime.now(UTC)
+        cluster = StoryCluster(
+            title="Same story",
+            first_seen_at=now,
+            last_seen_at=now,
+            article_count=6,
+            source_count=6,
+            language_count=3,
+        )
+        session.add(cluster)
+        await session.flush()
+        for i in range(6):
+            source = await make_source(session, slug=f"same-story-{i}")
+            article = await make_article(session, source, title=f"Same story {i}", minutes_ago=i)
+            article.story_cluster_id = cluster.id
+            session.add(ArticleTopic(article_id=article.id, topic_id=topic.id, is_primary=True))
+        await _corpus(session, count=20)
+        await session.commit()
+
+        result = await compose_issue(session, locale="en", edition_slot="morning")
+        await session.commit()
+
+        pages = (
+            await session.scalars(select(IssuePage).where(IssuePage.issue_id == result.issue_id))
+        ).all()
+        assert [page.topic_id for page in pages] == [None]
+        assert result.pages == 1
 
 
 class TestImageAwareSelection:
@@ -432,6 +468,29 @@ class TestEditionTime:
         with pytest.raises(ValueError):
             edition_published_at(date(2026, 9, 4), "teatime")
 
+    def test_a_run_after_midnight_is_still_last_nights_paper(self) -> None:
+        late = datetime(2026, 12, 23, 2, 3, 50, tzinfo=UTC)
+        assert edition_date(late, "evening") == date(2026, 12, 22)
+        assert edition_date(late.replace(hour=22), "evening") == date(2026, 12, 23)
+        assert edition_date(late.replace(hour=6), "morning") == date(2026, 12, 23)
+
+    async def test_a_late_evening_does_not_take_the_next_evenings_place(
+        self, session: AsyncSession
+    ) -> None:
+        await _corpus(session)
+        await session.commit()
+        late = datetime(2026, 9, 5, 2, 3, tzinfo=UTC)
+
+        first = await compose_issue(session, locale="en", edition_slot="evening", now=late)
+        await session.commit()
+        issue = await session.get(Issue, first.issue_id)
+        assert issue is not None
+        assert issue.published_at == datetime(2026, 9, 4, 22, tzinfo=UTC)
+
+        on_time = late.replace(hour=22)
+        second = await compose_issue(session, locale="en", edition_slot="evening", now=on_time)
+        assert second.skipped_reason is None
+
     async def test_repair_re_dates_issues_stamped_with_the_run_clock(
         self, session: AsyncSession
     ) -> None:
@@ -481,6 +540,24 @@ class TestCurrentSlot:
 
 
 class TestWindow:
+    async def test_a_quiet_window_is_filled_out_with_older_stories(
+        self, session: AsyncSession
+    ) -> None:
+        """Enough for a front page is not enough for a paper."""
+        topic = await make_topic(session, topic_id=POLITICS, slug="politics")
+        await _corpus(session, count=20)
+        sources = [await make_source(session, slug=f"earlier-{i}") for i in range(3)]
+        for i in range(6):
+            article = await make_article(
+                session, sources[i % 3], title=f"Earlier {i}", minutes_ago=20 * 60 + i
+            )
+            session.add(ArticleTopic(article_id=article.id, topic_id=topic.id, is_primary=True))
+        await session.commit()
+
+        result = await compose_issue(session, locale="en", edition_slot="morning")
+
+        assert result.pages == 2, "the stories from before the window should fill a section"
+
     async def test_articles_older_than_the_window_are_not_printed(
         self, session: AsyncSession
     ) -> None:

@@ -69,6 +69,19 @@ def edition_published_at(published_on: date, edition_slot: str) -> datetime:
     )
 
 
+def edition_date(now: datetime, edition_slot: str) -> date:
+    """The day an edition belongs to: the last day its hour came round.
+
+    GitHub starts scheduled jobs hours late, so the 22:00 run often lands after
+    midnight. Dated by the clock, last night's paper was filed under the next
+    evening, and being the latest-dated it hid that day's morning and midday
+    editions.
+    """
+    if edition_slot not in EDITION_SLOTS:
+        raise ValueError(f"Unknown edition slot: {edition_slot!r}")
+    return (now - timedelta(hours=EDITION_SLOTS[edition_slot])).date()
+
+
 # The running order, as IPTC top-level concept IDs (ADR 0006 - the ID is the
 # canonical key; the page's displayed name is this topic's label in the
 # reader's locale, looked up at render time). Ordered the way a paper orders
@@ -130,6 +143,16 @@ FALLBACK_WINDOW_HOURS = 48
 # Below this, the corpus cannot support an issue and the composer publishes
 # nothing rather than a paper with two stories in it.
 MIN_ARTICLES_FOR_ISSUE = 8
+# What every page printed full would take. A window holding less than this is
+# widened: judged by the minimum above instead, 20 English stories were "enough"
+# and made a one-page paper, while Spanish, with 3, looked back and made seven.
+FULL_PAPER_ARTICLES = (
+    FRONT_PAGE_LEADS
+    + FRONT_PAGE_SECONDARIES
+    + FRONT_PAGE_FOCUS
+    + FRONT_PAGE_BRIEFS
+    + MAX_SECTION_PAGES * (SECTION_LEADS + SECTION_SECONDARIES)
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -293,7 +316,7 @@ async def compose_issue(
         raise ValueError(f"Unknown edition slot: {edition_slot!r}")
 
     now = now or datetime.now(UTC)
-    published_on = now.date()
+    published_on = edition_date(now, edition_slot)
 
     existing = await session.scalar(
         select(Issue.id).where(
@@ -318,9 +341,9 @@ async def compose_issue(
 
     since = _window_start(now, edition_slot)
     front = await _candidates(session, language=locale, since=since, topic_id=None, limit=120)
-    if len(front) < MIN_ARTICLES_FOR_ISSUE:
-        # Widen before giving up: an eight-hour window on a quiet night can
-        # be genuinely empty without the corpus being empty.
+    if len(front) < FULL_PAPER_ARTICLES:
+        # Eight quiet hours do not fill a paper. The order is newest first, so
+        # what is new still leads and older stories only fill the later pages.
         since = now - timedelta(hours=FALLBACK_WINDOW_HOURS)
         front = await _candidates(session, language=locale, since=since, topic_id=None, limit=120)
 
@@ -409,30 +432,37 @@ async def compose_issue(
         section = await _candidates(
             session, language=locale, since=since, topic_id=topic_id, limit=60
         )
-        available = [c for c in section if c[0] not in used_articles]
-        if len(available) < MIN_SECTION_ARTICLES:
-            continue
-
-        page = IssuePage(issue_id=issue.id, page_no=page_no, topic_id=topic_id)
-        session.add(page)
-        await session.flush()
-
-        position = 0
+        # Chosen before the page exists, and on copies: whether a section can
+        # fill a page is only known once the story and source rules have had
+        # their say, and a section that cannot must give back what it took.
+        # Counting unused articles instead printed pages with nothing on them.
+        articles_after = set(used_articles)
+        clusters_after = set(used_clusters)
         page_per_source: dict[int, int] = {}
+        chosen: list[tuple[str, int]] = []
         for role, wanted in (("lead", SECTION_LEADS), ("secondary", SECTION_SECONDARIES)):
             for article_id in _select_for_page(
                 section,
                 wanted=wanted,
-                used_articles=used_articles,
-                used_clusters=used_clusters,
+                used_articles=articles_after,
+                used_clusters=clusters_after,
                 per_source=page_per_source,
                 prefer_image=role == "lead",
             ):
-                session.add(
-                    IssueSlot(page_id=page.id, position=position, article_id=article_id, role=role)
-                )
-                position += 1
-                total_articles += 1
+                chosen.append((role, article_id))
+        if len(chosen) < MIN_SECTION_ARTICLES:
+            continue
+        used_articles = articles_after
+        used_clusters = clusters_after
+
+        page = IssuePage(issue_id=issue.id, page_no=page_no, topic_id=topic_id)
+        session.add(page)
+        await session.flush()
+        for position, (role, article_id) in enumerate(chosen):
+            session.add(
+                IssueSlot(page_id=page.id, position=position, article_id=article_id, role=role)
+            )
+        total_articles += len(chosen)
         page_no += 1
 
     pages = page_no - 1

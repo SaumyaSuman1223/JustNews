@@ -1,4 +1,5 @@
--- Starts ingestion every 30 minutes and keeps the API awake, from Supabase.
+-- Starts ingestion every 30 minutes and Aquila three times a day, and keeps the
+-- API awake, from Supabase.
 -- Why, and what was rejected: docs/decisions/0020-supabase-keeps-time.md.
 --
 -- Before running this in the Supabase SQL editor, save a GitHub token in
@@ -28,6 +29,30 @@ select cron.schedule(
   select net.http_post(
     url := 'https://api.github.com/repos/SaumyaSuman1223/JustNews/actions/workflows/ingest.yml/dispatches',
     body := '{"ref": "main", "inputs": {"command": "run"}}'::jsonb,
+    headers := jsonb_build_object(
+      'Accept', 'application/vnd.github+json',
+      'Authorization', 'Bearer ' || (
+        select decrypted_secret from vault.decrypted_secrets
+        where name = 'github_actions_token'
+      ),
+      'Content-Type', 'application/json',
+      'User-Agent', 'justnews-schedule'
+    ),
+    timeout_milliseconds := 15000
+  );
+  $job$
+);
+
+-- The Aquila editions, on time: GitHub's own schedule has started them up to
+-- six hours late. That schedule stays as a second chance; an edition that is
+-- already out is left alone.
+select cron.schedule(
+  'aquila',
+  '7 6,14,22 * * *',
+  $job$
+  select net.http_post(
+    url := 'https://api.github.com/repos/SaumyaSuman1223/JustNews/actions/workflows/aquila.yml/dispatches',
+    body := '{"ref": "main"}'::jsonb,
     headers := jsonb_build_object(
       'Accept', 'application/vnd.github+json',
       'Authorization', 'Bearer ' || (
