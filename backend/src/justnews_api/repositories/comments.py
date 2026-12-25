@@ -149,10 +149,12 @@ async def close_reports(session: AsyncSession, comment_id: int) -> None:
 
 
 @dataclass(frozen=True, slots=True)
-class HeldComment:
+class WaitingComment:
     id: int
     body: str
     language: str
+    #: ``held``, or ``visible`` when readers reported it and it still shows.
+    status: str
     held_for: str | None
     created_at: datetime
     author_id: UUID | None
@@ -165,10 +167,11 @@ class HeldComment:
     report_reasons: list[str]
 
 
-async def list_held(
+async def list_waiting(
     session: AsyncSession, *, after_id: int | None, limit: int
-) -> list[HeldComment]:
-    """Oldest first: whoever has waited longest is next."""
+) -> list[WaitingComment]:
+    """Held comments, and those still showing that a reader reported. Oldest
+    first: whoever has waited longest is next."""
     answered = aliased(Comment)
     reasons = (
         select(func.array_agg(CommentReport.reason))
@@ -176,22 +179,26 @@ async def list_held(
         .correlate(Comment)
         .scalar_subquery()
     )
+    reported = exists().where(
+        CommentReport.comment_id == Comment.id, CommentReport.reviewed_at.is_(None)
+    )
     query = (
         select(Comment, CommentAuthor.display_name, Article.title, answered.body, reasons)
         .join(Article, Article.id == Comment.article_id)
         .outerjoin(CommentAuthor, CommentAuthor.user_id == Comment.author_id)
         .outerjoin(answered, answered.id == Comment.reply_to_id)
-        .where(Comment.status == "held")
+        .where(or_(Comment.status == "held", and_(Comment.status == "visible", reported)))
         .order_by(Comment.id)
         .limit(limit)
     )
     if after_id is not None:
         query = query.where(Comment.id > after_id)
     return [
-        HeldComment(
+        WaitingComment(
             id=comment.id,
             body=comment.body,
             language=comment.language,
+            status=comment.status,
             held_for=comment.held_for,
             created_at=comment.created_at,
             author_id=comment.author_id,

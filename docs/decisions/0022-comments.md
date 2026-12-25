@@ -19,6 +19,9 @@ Comments on articles, with one level of replies, as set out in
   limits come first.
 - **Behind two switches:** one shows comments, one accepts new ones. Until the
   first is on, only admins see them.
+- **One report is enough to be reviewed**, though it takes three to hide a
+  comment. The owner gets an email within about twelve minutes, sent by GitHub
+  because a workflow fails on purpose, so there is no email service to run.
 - **A removal names the rule it broke**, one of those on the rules page, and its
   writer is told which and how to object.
 - **A chosen display name, never the email or the account's name.** Names are

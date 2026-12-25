@@ -1,5 +1,5 @@
--- Starts ingestion every 30 minutes and Aquila three times a day, and keeps the
--- API awake, from Supabase.
+-- Starts ingestion every 30 minutes and Aquila three times a day, keeps the API
+-- awake, and says when a comment needs review, from Supabase.
 -- Why, and what was rejected: docs/decisions/0020-supabase-keeps-time.md.
 --
 -- Before running this in the Supabase SQL editor, save a GitHub token in
@@ -76,6 +76,43 @@ select cron.schedule(
   select net.http_get(
     url := 'https://justnews-api.onrender.com/health',
     timeout_milliseconds := 60000
+  );
+  $job$
+);
+
+-- An email when a comment is reported or held: this starts a workflow that fails
+-- on purpose, and GitHub emails its owner. Each run looks at one whole ten
+-- minutes that ended at least two minutes ago, so nothing is announced twice or
+-- missed for being saved as the clock turned. At 03:32 UTC (09:02 in India) it
+-- also speaks up if anything at all is still waiting.
+select cron.schedule(
+  'comment-alert',
+  '2-59/10 * * * *',
+  $job$
+  select net.http_post(
+    url := 'https://api.github.com/repos/SaumyaSuman1223/JustNews/actions/workflows/comment-alert.yml/dispatches',
+    body := '{"ref": "main"}'::jsonb,
+    headers := jsonb_build_object(
+      'Accept', 'application/vnd.github+json',
+      'Authorization', 'Bearer ' || (
+        select decrypted_secret from vault.decrypted_secrets
+        where name = 'github_actions_token'
+      ),
+      'Content-Type', 'application/json',
+      'User-Agent', 'justnews-schedule'
+    ),
+    timeout_milliseconds := 15000
+  )
+  where exists (
+    select 1
+    from public.comments c
+    left join public.comment_reports r on r.comment_id = c.id and r.reviewed_at is null
+    where (c.status = 'held' or (c.status = 'visible' and r.id is not null))
+      and (
+        to_char(now() at time zone 'utc', 'HH24:MI') between '03:30' and '03:39'
+        or date_bin('10 minutes', greatest(c.created_at, c.edited_at, r.created_at), 'epoch')
+          = date_bin('10 minutes', now(), 'epoch') - interval '10 minutes'
+      )
   );
   $job$
 );

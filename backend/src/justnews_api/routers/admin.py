@@ -516,10 +516,12 @@ async def list_feedback(
 # Cache policy for all four: never stored.
 
 
-class HeldCommentOut(BaseModel):
+class WaitingCommentOut(BaseModel):
     id: int
     body: str
     language: str
+    #: `held`, or `visible` when it was reported and still shows.
+    status: Literal["held", "visible"]
     held_for: str | None
     created_at: datetime
     author_id: UUID | None
@@ -530,8 +532,8 @@ class HeldCommentOut(BaseModel):
     report_reasons: list[str]
 
 
-class HeldCommentPageOut(BaseModel):
-    items: list[HeldCommentOut]
+class WaitingCommentPageOut(BaseModel):
+    items: list[WaitingCommentOut]
     next_cursor: str | None
 
 
@@ -552,18 +554,18 @@ class BlockedAuthorOut(BaseModel):
     blocked_at: datetime
 
 
-@router.get("/comments", response_model=HeldCommentPageOut)
-async def list_held_comments(
+@router.get("/comments", response_model=WaitingCommentPageOut)
+async def list_waiting_comments(
     principal: Principal = Depends(require_user),
     session: AsyncSession = Depends(get_admin_session),
     cursor: str | None = None,
     limit: int = Query(default=50, ge=1, le=100),
-) -> HeldCommentPageOut:
+) -> WaitingCommentPageOut:
     page = await comment_moderation.list_queue(
         session, admin_user_id=principal.user_id, cursor=cursor, limit=limit
     )
-    return HeldCommentPageOut(
-        items=[HeldCommentOut(**dataclasses.asdict(item)) for item in page.items],
+    return WaitingCommentPageOut(
+        items=[WaitingCommentOut(**dataclasses.asdict(item)) for item in page.items],
         next_cursor=page.next_cursor,
     )
 

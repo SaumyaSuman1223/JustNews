@@ -22,23 +22,23 @@ DECISIONS = ("approve", "remove", "block")
 
 
 @dataclass(frozen=True, slots=True)
-class HeldPage:
-    items: list[repo.HeldComment]
+class WaitingPage:
+    items: list[repo.WaitingComment]
     next_cursor: str | None
 
 
 async def list_queue(
     session: AsyncSession, *, admin_user_id: UUID, cursor: str | None, limit: int
-) -> HeldPage:
+) -> WaitingPage:
     after_id = decode_cursor(cursor)[1] if cursor else None
-    rows = await repo.list_held(session, after_id=after_id, limit=limit + 1)
+    rows = await repo.list_waiting(session, after_id=after_id, limit=limit + 1)
     items = rows[:limit]
-    # Comments nobody else can see yet, so looking is itself logged.
+    # Some of these nobody else can see, so looking is itself logged.
     await admin_repo.record_action(
         session, admin_user_id=admin_user_id, action="comment.view_queue"
     )
     more = len(rows) > limit
-    return HeldPage(
+    return WaitingPage(
         items=items,
         next_cursor=encode_cursor(items[-1].created_at, items[-1].id) if more else None,
     )

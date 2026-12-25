@@ -40,8 +40,8 @@ Two things worth knowing before trusting it:
   a missing setting no longer reads like an outage.
 
 ### The schedule
-Supabase starts ingestion every 30 minutes and Aquila at each edition's hour, and
-keeps the API awake (ADR 0020).
+Supabase starts ingestion every 30 minutes and Aquila at each edition's hour,
+keeps the API awake, and starts the comment alert (ADR 0020).
 To set it up, or to replace an expired token:
 
 1. GitHub → Settings → Developer settings → Fine-grained tokens. Repository
@@ -168,6 +168,47 @@ history, the audit log entry references it), but
 `repositories.content._base_query()` is the one choke point every read path
 shares, so it stops appearing anywhere on the site immediately. Restore from
 `/admin/articles` or `POST /v1/admin/articles/{id}/restore`.
+
+### An email says "comments are waiting for review" failed
+Nothing is broken: failing is how it sends the email (ADR 0022). Open
+`/admin/comments` and decide on each one. It comes at most once every ten
+minutes, and each morning at 03:32 UTC while anything still waits.
+
+No email although something waits: check the `comment-alert` job as in "The
+schedule" above, then GitHub → Settings → Notifications → Actions, which has to
+send failed workflows by email.
+
+### A comment threatens someone's life or safety
+Today, before anything else:
+
+1. Copy its text, link, time and writer's id somewhere safe. The writer can erase
+   the text at any moment, and then it is gone from here too.
+2. Tell the police where the person in danger is, or your own if you cannot tell
+   where that is. In India and the EU the emergency number is 112, in the UK 999.
+3. Then remove it in `/admin/comments` with the reason "Against the law". If it is
+   not listed there, report it yourself first, and it will be.
+4. Give the writer's account details to the police only, and only when they ask
+   in writing.
+5. Write down what you did and when.
+
+### A court or government office orders a comment removed
+1. Check that it is real: find the office's address yourself and write to that,
+   not to the one in the message.
+2. Do it at once. India's limit is reported to be 3 hours from the order.
+3. Remove only what the order names, with the reason "Against the law". Report it
+   yourself first if the review page does not list it.
+4. Keep the order and the time you acted. Ask a lawyer if it asks for a reader's
+   details or for more than one comment.
+
+### Someone complains about a comment
+1. Answer within 24 hours to say it arrived.
+2. Decide by the comment rules. Within 2 hours if it pretends to be someone or
+   shares intimate images; otherwise within 7 days. (India's limits as reported
+   by law firms, not checked by a lawyer.)
+3. Say what you decided and why, and that they can answer if they disagree.
+4. An objection to a removal is the same: look again, and approve the comment if
+   the removal was wrong.
+5. Keep the complaint and the answer, and no more about the person than that.
 
 ### A reader asks to be deleted
 Point them at Settings → "Delete my account" (or `DELETE /v1/me` directly).

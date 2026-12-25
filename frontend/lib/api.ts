@@ -80,7 +80,7 @@ export type ArticleTopic = components["schemas"]["ArticleTopicOut"];
 export type ActiveUsersBucket = components["schemas"]["ActiveUsersBucketOut"];
 export type FeedbackEntry = components["schemas"]["FeedbackEntryOut"];
 export type FeatureFlag = components["schemas"]["FeatureFlagOut"];
-export type HeldCommentPage = components["schemas"]["HeldCommentPageOut"];
+export type WaitingCommentPage = components["schemas"]["WaitingCommentPageOut"];
 export type CommentDecision = components["schemas"]["CommentDecisionIn"]["decision"];
 export type BlockedAuthor = components["schemas"]["BlockedAuthorOut"];
 export type RetentionCohort = components["schemas"]["RetentionCohortOut"];
@@ -1064,10 +1064,10 @@ export async function getUserActivity(auth: AuthContext, userId: string): Promis
 
 /** `null` when it could not be read: "nothing to review" must never be shown
  * for a queue nobody has seen. */
-export async function getHeldComments(
+export async function getWaitingComments(
   auth: AuthContext,
   cursor?: string,
-): Promise<HeldCommentPage | null> {
+): Promise<WaitingCommentPage | null> {
   try {
     const { data } = await authedClient(auth).GET("/v1/admin/comments", {
       params: { query: { cursor } },

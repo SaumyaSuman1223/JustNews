@@ -1577,130 +1577,6 @@
         "title": "Health",
         "type": "object"
       },
-      "HeldCommentOut": {
-        "properties": {
-          "article_id": {
-            "title": "Article Id",
-            "type": "integer"
-          },
-          "article_title": {
-            "title": "Article Title",
-            "type": "string"
-          },
-          "author_id": {
-            "anyOf": [
-              {
-                "format": "uuid",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Author Id"
-          },
-          "author_name": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Author Name"
-          },
-          "body": {
-            "title": "Body",
-            "type": "string"
-          },
-          "created_at": {
-            "format": "date-time",
-            "title": "Created At",
-            "type": "string"
-          },
-          "held_for": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Held For"
-          },
-          "id": {
-            "title": "Id",
-            "type": "integer"
-          },
-          "language": {
-            "title": "Language",
-            "type": "string"
-          },
-          "reply_to_body": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Reply To Body"
-          },
-          "report_reasons": {
-            "items": {
-              "type": "string"
-            },
-            "title": "Report Reasons",
-            "type": "array"
-          }
-        },
-        "required": [
-          "id",
-          "body",
-          "language",
-          "held_for",
-          "created_at",
-          "author_id",
-          "author_name",
-          "article_id",
-          "article_title",
-          "reply_to_body",
-          "report_reasons"
-        ],
-        "title": "HeldCommentOut",
-        "type": "object"
-      },
-      "HeldCommentPageOut": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/HeldCommentOut"
-            },
-            "title": "Items",
-            "type": "array"
-          },
-          "next_cursor": {
-            "anyOf": [
-              {
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Next Cursor"
-          }
-        },
-        "required": [
-          "items",
-          "next_cursor"
-        ],
-        "title": "HeldCommentPageOut",
-        "type": "object"
-      },
       "HistoryOut": {
         "properties": {
           "article": {
@@ -3859,6 +3735,139 @@
         ],
         "title": "ViewsIn",
         "type": "object"
+      },
+      "WaitingCommentOut": {
+        "properties": {
+          "article_id": {
+            "title": "Article Id",
+            "type": "integer"
+          },
+          "article_title": {
+            "title": "Article Title",
+            "type": "string"
+          },
+          "author_id": {
+            "anyOf": [
+              {
+                "format": "uuid",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Id"
+          },
+          "author_name": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Author Name"
+          },
+          "body": {
+            "title": "Body",
+            "type": "string"
+          },
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "held_for": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Held For"
+          },
+          "id": {
+            "title": "Id",
+            "type": "integer"
+          },
+          "language": {
+            "title": "Language",
+            "type": "string"
+          },
+          "reply_to_body": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply To Body"
+          },
+          "report_reasons": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Report Reasons",
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "held",
+              "visible"
+            ],
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "body",
+          "language",
+          "status",
+          "held_for",
+          "created_at",
+          "author_id",
+          "author_name",
+          "article_id",
+          "article_title",
+          "reply_to_body",
+          "report_reasons"
+        ],
+        "title": "WaitingCommentOut",
+        "type": "object"
+      },
+      "WaitingCommentPageOut": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/WaitingCommentOut"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "next_cursor": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Cursor"
+          }
+        },
+        "required": [
+          "items",
+          "next_cursor"
+        ],
+        "title": "WaitingCommentPageOut",
+        "type": "object"
       }
     },
     "securitySchemes": {
@@ -4663,7 +4672,7 @@
     },
     "/v1/admin/comments": {
       "get": {
-        "operationId": "list_held_comments_v1_admin_comments_get",
+        "operationId": "list_waiting_comments_v1_admin_comments_get",
         "parameters": [
           {
             "in": "query",
@@ -4699,7 +4708,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HeldCommentPageOut"
+                  "$ref": "#/components/schemas/WaitingCommentPageOut"
                 }
               }
             },
@@ -4721,7 +4730,7 @@
             "HTTPBearer": []
           }
         ],
-        "summary": "List Held Comments",
+        "summary": "List Waiting Comments",
         "tags": [
           "admin"
         ]

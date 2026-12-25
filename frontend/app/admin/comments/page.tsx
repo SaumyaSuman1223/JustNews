@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { decideCommentAction, unblockAuthorAction } from "@/lib/adminActions";
 import { requireAdmin } from "@/lib/adminGuard";
-import { getBlockedAuthors, getHeldComments } from "@/lib/api";
+import { getBlockedAuthors, getWaitingComments } from "@/lib/api";
 import { REMOVAL_REASONS } from "@/lib/comments";
 import { t } from "@/lib/i18n";
 
@@ -30,7 +30,7 @@ export default async function AdminCommentsPage({
 
   const { cursor } = await searchParams;
   const [page, blocked] = await Promise.all([
-    getHeldComments(access.auth, cursor),
+    getWaitingComments(access.auth, cursor),
     getBlockedAuthors(access.auth),
   ]);
 
@@ -40,8 +40,9 @@ export default async function AdminCommentsPage({
         Comments waiting for review
       </h1>
       <p style={{ color: "var(--text-muted)", fontSize: "0.85rem" }}>
-        Oldest first. Only the writer and admins can see these. The writer is told the reason for a
-        removal. Removing and blocking also stops them from commenting again.
+        Oldest first. A held comment is hidden from everyone but its writer and admins; a reported
+        one still shows until three readers report it. The writer is told the reason for a removal.
+        Removing and blocking also stops them from commenting again.
       </p>
 
       {page === null ? (
@@ -69,7 +70,9 @@ export default async function AdminCommentsPage({
                 {" · "}
                 {when(item.created_at)}
                 {" · "}
-                {HELD_FOR[item.held_for ?? ""] ?? "Held"}
+                {item.status === "visible"
+                  ? "Reported, still showing"
+                  : (HELD_FOR[item.held_for ?? ""] ?? "Held")}
                 {item.report_reasons.length > 0 && ` (${item.report_reasons.join(", ")})`}
               </p>
               {item.reply_to_body && (
@@ -98,7 +101,7 @@ export default async function AdminCommentsPage({
               <div style={{ display: "flex", flexWrap: "wrap", gap: "0.5rem" }}>
                 <form action={decideCommentAction.bind(null, item.id, "approve")}>
                   <button type="submit" className="button button--secondary">
-                    Approve
+                    {item.status === "visible" ? "Keep" : "Approve"}
                   </button>
                 </form>
                 <form

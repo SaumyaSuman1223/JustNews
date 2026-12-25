@@ -257,8 +257,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List Held Comments */
-        get: operations["list_held_comments_v1_admin_comments_get"];
+        /** List Waiting Comments */
+        get: operations["list_waiting_comments_v1_admin_comments_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2230,41 +2230,6 @@ export interface components {
              */
             status: "ok";
         };
-        /** HeldCommentOut */
-        HeldCommentOut: {
-            /** Article Id */
-            article_id: number;
-            /** Article Title */
-            article_title: string;
-            /** Author Id */
-            author_id: string | null;
-            /** Author Name */
-            author_name: string | null;
-            /** Body */
-            body: string;
-            /**
-             * Created At
-             * Format: date-time
-             */
-            created_at: string;
-            /** Held For */
-            held_for: string | null;
-            /** Id */
-            id: number;
-            /** Language */
-            language: string;
-            /** Reply To Body */
-            reply_to_body: string | null;
-            /** Report Reasons */
-            report_reasons: string[];
-        };
-        /** HeldCommentPageOut */
-        HeldCommentPageOut: {
-            /** Items */
-            items: components["schemas"]["HeldCommentOut"][];
-            /** Next Cursor */
-            next_cursor: string | null;
-        };
         /** HistoryOut */
         HistoryOut: {
             article: components["schemas"]["ArticleOut"];
@@ -3102,6 +3067,46 @@ export interface components {
             /** Views */
             views: components["schemas"]["ViewIn"][];
         };
+        /** WaitingCommentOut */
+        WaitingCommentOut: {
+            /** Article Id */
+            article_id: number;
+            /** Article Title */
+            article_title: string;
+            /** Author Id */
+            author_id: string | null;
+            /** Author Name */
+            author_name: string | null;
+            /** Body */
+            body: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Held For */
+            held_for: string | null;
+            /** Id */
+            id: number;
+            /** Language */
+            language: string;
+            /** Reply To Body */
+            reply_to_body: string | null;
+            /** Report Reasons */
+            report_reasons: string[];
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "held" | "visible";
+        };
+        /** WaitingCommentPageOut */
+        WaitingCommentPageOut: {
+            /** Items */
+            items: components["schemas"]["WaitingCommentOut"][];
+            /** Next Cursor */
+            next_cursor: string | null;
+        };
     };
     responses: never;
     parameters: never;
@@ -3556,7 +3561,7 @@ export interface operations {
             };
         };
     };
-    list_held_comments_v1_admin_comments_get: {
+    list_waiting_comments_v1_admin_comments_get: {
         parameters: {
             query?: {
                 cursor?: string | null;
@@ -3574,7 +3579,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["HeldCommentPageOut"];
+                    "application/json": components["schemas"]["WaitingCommentPageOut"];
                 };
             };
             /** @description Validation Error */

@@ -21,6 +21,8 @@ The `pg_cron` jobs in Supabase (`infra/supabase/schedule.sql`):
 - **At 06:07, 14:07 and 22:07 UTC, start `aquila.yml`** (added 23 December
   2026, when GitHub ran the 22:00 edition at 02:03). GitHub's own schedule stays
   as a second chance: an edition that is already out is left alone.
+- **Every 10 minutes, look for comments that need review**, and start
+  `comment-alert.yml` if there are new ones (added 23 December 2026, ADR 0022).
 - **Every 10 minutes, request the API's `/health`**, so Render does not stop it.
 
 GitHub's own schedules stay as a second, independent trigger: if Supabase is
