@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import { ChevronDownIcon } from "@/components/icons";
@@ -16,7 +15,6 @@ import { languageName, locales, t, type LocaleCode } from "@/lib/i18n";
  * Escape or a click outside, with focus returned to the button.
  */
 export function ReadingLanguages({ locale, selected }: { locale: LocaleCode; selected: string[] }) {
-  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<string[]>(selected);
   const [saving, setSaving] = useState(false);
@@ -59,16 +57,14 @@ export function ReadingLanguages({ locale, selected }: { locale: LocaleCode; sel
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ languages: choice }),
     }).catch(() => null);
-    setSaving(false);
     if (!response?.ok) {
+      setSaving(false);
       setFailed(true);
       return;
     }
-    setOpen(false);
-    trigger.current?.focus();
-    // The page and its rail re-render from the new cookie; Discover's feed
-    // is keyed by these languages, so it fetches the new one itself.
-    router.refresh();
+    // A page load, not router.refresh(): everything here is in the languages
+    // just chosen, and a refresh sometimes left the old page on screen.
+    window.location.reload();
   }
 
   function toggle(code: string) {
