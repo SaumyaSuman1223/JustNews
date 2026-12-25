@@ -201,6 +201,9 @@ Today, before anything else:
    details or for more than one comment.
 
 ### Someone complains about a comment
+Complaints arrive at the address in `frontend/lib/contact.ts`, which the comment
+rules and privacy pages show.
+
 1. Answer within 24 hours to say it arrived.
 2. Decide by the comment rules. Within 2 hours if it pretends to be someone or
    shares intimate images; otherwise within 7 days. (India's limits as reported

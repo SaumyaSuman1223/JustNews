@@ -1518,6 +1518,16 @@ span.comment-form__field,
   font-family: var(--font-text);
 }
 
+.how__section a,
+.prose a {
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+.how__section p + p {
+  margin-block-start: var(--space-3);
+}
+
 .how__more {
   margin-block-start: var(--space-12);
   color: var(--text-muted);

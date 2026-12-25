@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { REMOVAL_REASONS } from "@/lib/comments";
+import { CONTACT_EMAIL, CONTACT_NAME } from "@/lib/contact";
 import { getLocale, isLocaleCode, t } from "@/lib/i18n";
 
 export async function generateMetadata({
@@ -53,6 +54,15 @@ export default async function CommentRulesPage({
           <p>{t(code, `rules.${section}.body`)}</p>
         </section>
       ))}
+      <section id="complaints" className="how__section">
+        <h2>{t(code, "rules.complaints.title")}</h2>
+        <p>{t(code, "rules.complaints.body")}</p>
+        <p>
+          {t(code, "rules.complaints.officer", { name: CONTACT_NAME })}
+          <br />
+          <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+        </p>
+      </section>
       <p className="how__more">
         <Link href={`/${code}/privacy`}>{t(code, "nav.privacy")}</Link>
         {" · "}
