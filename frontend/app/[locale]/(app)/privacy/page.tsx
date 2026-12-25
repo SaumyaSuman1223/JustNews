@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
+import { CONTACT_EMAIL, CONTACT_NAME } from "@/lib/contact";
 import { getLocale, isLocaleCode, t } from "@/lib/i18n";
 
 export async function generateMetadata({
@@ -155,7 +156,11 @@ export default async function PrivacyPage({ params }: { params: Promise<{ locale
       </p>
 
       <h2>Contact</h2>
-      <p>Signed in, use Send feedback in the menu. There is no public support address yet.</p>
+      <p>
+        Write to {CONTACT_NAME} at <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>, with or
+        without an account. Google runs that mailbox, and we keep your message and our answer there.
+        Signed in, you can also use Send feedback in the menu.
+      </p>
     </article>
   );
 }

@@ -244,10 +244,14 @@ const en = {
     "A person checks your comments until one has been approved. After that they appear at once, unless one has a link, repeats something you wrote before or contains a word on our list. A comment that several readers report is hidden until a person has looked at it.",
   "rules.appeal.title": "If yours is removed",
   "rules.appeal.body":
-    "You can still see it, with the reason it was removed. Someone who keeps breaking these rules can lose the right to comment. If you think we got it wrong, tell us with “Send feedback”.",
+    "You can still see it, with the reason it was removed. Someone who keeps breaking these rules can lose the right to comment. If you think we got it wrong, tell us with “Send feedback” or write to the address below.",
   "rules.yours.title": "Your words stay yours",
   "rules.yours.body":
     "Other readers see the name you chose, never your email. You can edit a comment for 15 minutes and delete it at any time. Deleting your account deletes the text of everything you wrote here.",
+  "rules.complaints.title": "Complain about a comment",
+  "rules.complaints.body":
+    "Anyone can write to us, with or without an account. Tell us which story and which comment, and what is wrong with it. A person reads every message.",
+  "rules.complaints.officer": "Grievance officer: {name}",
   "account.delete.failed": "Your account was not deleted. Try again.",
   "account.delete.cancel": "Cancel",
 
@@ -848,10 +852,14 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
       "Una persona revisa tus comentarios hasta que se aprueba uno. Después aparecen al momento, salvo que tengan un enlace, repitan algo que ya escribiste o contengan una palabra de nuestra lista. Si varias personas denuncian un comentario, se oculta hasta que alguien lo revise.",
     "rules.appeal.title": "Si retiramos el tuyo",
     "rules.appeal.body":
-      "Seguirás viéndolo, con el motivo por el que se retiró. Quien incumpla estas normas una y otra vez puede perder el derecho a comentar. Si crees que nos equivocamos, dínoslo en «Enviar comentarios».",
+      "Seguirás viéndolo, con el motivo por el que se retiró. Quien incumpla estas normas una y otra vez puede perder el derecho a comentar. Si crees que nos equivocamos, dínoslo en «Enviar comentarios» o escribe a la dirección de abajo.",
     "rules.yours.title": "Tus palabras son tuyas",
     "rules.yours.body":
       "Los demás ven el nombre que elegiste, nunca tu correo. Puedes editar un comentario durante 15 minutos y eliminarlo cuando quieras. Al eliminar tu cuenta se borra el texto de todo lo que escribiste aquí.",
+    "rules.complaints.title": "Reclamar por un comentario",
+    "rules.complaints.body":
+      "Cualquiera puede escribirnos, con cuenta o sin ella. Dinos en qué noticia está el comentario, cuál es y qué tiene de malo. Una persona lee todos los mensajes.",
+    "rules.complaints.officer": "Responsable de reclamaciones: {name}",
     "account.delete.failed": "Tu cuenta no se ha eliminado. Inténtalo de nuevo.",
     "account.delete.cancel": "Cancelar",
 
@@ -1450,10 +1458,14 @@ const messages: Record<LocaleCode, Record<MessageKey, string>> = {
       "जब तक आपकी एक टिप्पणी मंज़ूर नहीं होती, कोई व्यक्ति उन्हें जाँचता है। उसके बाद वे तुरंत दिखती हैं, सिवाय उनके जिनमें लिंक हो, जो आपकी पुरानी बात दोहराएँ या जिनमें हमारी सूची का कोई शब्द हो। जिस टिप्पणी की कई पाठक शिकायत करें, वह जाँच होने तक छिपी रहती है।",
     "rules.appeal.title": "अगर आपकी टिप्पणी हटे",
     "rules.appeal.body":
-      "वह आपको दिखती रहेगी, हटाने के कारण के साथ। जो बार-बार नियम तोड़े, उसका टिप्पणी करने का अधिकार जा सकता है। अगर आपको लगे कि हमसे ग़लती हुई, तो “प्रतिक्रिया भेजें” से बताएँ।",
+      "वह आपको दिखती रहेगी, हटाने के कारण के साथ। जो बार-बार नियम तोड़े, उसका टिप्पणी करने का अधिकार जा सकता है। अगर आपको लगे कि हमसे ग़लती हुई, तो “प्रतिक्रिया भेजें” से बताएँ या नीचे दिए पते पर लिखें।",
     "rules.yours.title": "आपके शब्द आपके हैं",
     "rules.yours.body":
       "दूसरे पाठकों को आपका चुना हुआ नाम दिखता है, ईमेल कभी नहीं। टिप्पणी को 15 मिनट तक बदला जा सकता है और कभी भी हटाया जा सकता है। खाता हटाने पर यहाँ लिखी आपकी हर बात का पाठ मिट जाता है।",
+    "rules.complaints.title": "किसी टिप्पणी की शिकायत करें",
+    "rules.complaints.body":
+      "कोई भी हमें लिख सकता है, खाता हो या न हो। बताएँ कि टिप्पणी किस ख़बर पर है, कौन-सी है और उसमें क्या ग़लत है। हर संदेश कोई व्यक्ति पढ़ता है।",
+    "rules.complaints.officer": "शिकायत अधिकारी: {name}",
     "account.delete.failed": "आपका खाता नहीं हटा। फिर कोशिश करें।",
     "account.delete.cancel": "रहने दें",
 
